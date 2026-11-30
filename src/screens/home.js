@@ -10,12 +10,12 @@ import { SettingsScreen } from './settings.js';
 import { playLive, playVod, resumeEpisode } from './nav.js';
 
 const TILES = [
-  { id: 'live', label: 'Live TV', icon: 'live', open: () => new LiveScreen() },
-  { id: 'movies', label: 'Movies', icon: 'movie', open: () => new CatalogScreen('movie') },
-  { id: 'series', label: 'Series', icon: 'series', open: () => new CatalogScreen('series') },
-  { id: 'favorites', label: 'Favorites', icon: 'star', open: () => new FavoritesScreen() },
-  { id: 'search', label: 'Search', icon: 'search', open: () => new SearchScreen() },
-  { id: 'settings', label: 'Settings', icon: 'settings', open: () => new SettingsScreen() },
+  { id: 'live', label: 'Live TV', sub: 'Channels & guide', icon: 'live', open: () => new LiveScreen() },
+  { id: 'movies', label: 'Movies', sub: 'Films on demand', icon: 'movie', open: () => new CatalogScreen('movie') },
+  { id: 'series', label: 'Series', sub: 'Shows & episodes', icon: 'series', open: () => new CatalogScreen('series') },
+  { id: 'favorites', label: 'Favorites', sub: 'Your saved picks', icon: 'star', open: () => new FavoritesScreen() },
+  { id: 'search', label: 'Search', sub: 'Find anything', icon: 'search', open: () => new SearchScreen() },
+  { id: 'settings', label: 'Settings', sub: 'Account & playback', icon: 'settings', open: () => new SettingsScreen() },
 ];
 const ROW_W = 1792; // visible width of a row
 
@@ -29,8 +29,9 @@ export class HomeScreen {
   mount(el) {
     const acc = ctx.api.accountSummary();
     el.innerHTML =
-      '<header class="topbar"><div class="title"><span class="logo-mark sm">▶</span>Xtream Player</div>' +
-      '<div class="right"><span class="muted">' + esc(acc.username) +
+      '<header class="topbar home-top"><div class="title"><span class="logo-mark sm">▶</span><div><div class="greet">' + greeting() + '</div>' +
+      '<div class="today">' + esc(new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })) + '</div></div></div>' +
+      '<div class="right"><span class="acct"><span class="acct-dot"></span>' + esc(acc.username) +
       (acc.expires ? ' · Expires ' + esc(fmtDate(acc.expires)) : '') + '</span><span class="clock"></span></div></header>' +
       '<div class="home-rows"></div>' +
       hints([['arrows', 'Move'], ['ok', 'Open'], ['back', 'Exit']]);
@@ -69,7 +70,8 @@ export class HomeScreen {
       const cards = r.items.map((it, i) => {
         const f = ri === this.row && i === col ? ' focused' : '';
         if (r.type === 'tiles') {
-          return '<div class="tile' + f + '" style="width:' + (w - 24) + 'px"><div class="tile-icon">' + icons[it.icon] + '</div><div class="tile-label">' + esc(it.label) + '</div></div>';
+          return '<div class="tile t-' + it.id + f + '" style="width:' + (w - 24) + 'px"><div class="tile-icon">' + icons[it.icon] + '</div>' +
+            '<div class="tile-label">' + esc(it.label) + '</div><div class="tile-sub">' + esc(it.sub) + '</div></div>';
         }
         if (r.type === 'continue') {
           const m = it.meta;
@@ -111,4 +113,9 @@ export class HomeScreen {
     }
     return false;
   }
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  return h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening';
 }

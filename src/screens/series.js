@@ -80,8 +80,8 @@ export class SeriesScreen {
   renderHead() {
     const i = this.info;
     const fav = store.isFavorite('series', this.item.id);
-    const meta = [i.year, i.seasons.length + (i.seasons.length === 1 ? ' season' : ' seasons'), i.rating ? '★ ' + i.rating : '', i.genre]
-      .filter(Boolean).map(esc).join('<span class="dot">·</span>');
+    const meta = [i.rating ? '★ ' + i.rating : '', i.year, i.seasons.length + (i.seasons.length === 1 ? ' season' : ' seasons'), i.genre]
+      .filter(Boolean).map((t, n) => '<span class="pill' + (/^★/.test(t) ? ' rate' : '') + '">' + esc(t) + '</span>').join('');
     this.el.querySelector('.series-head').innerHTML = art(i.poster, i.name, 'poster md') +
       '<div class="details-text"><h1>' + esc(i.name) + (fav ? ' <span class="fav-inline">★</span>' : '') + '</h1><div class="meta">' + meta + '</div>' +
       (i.plot ? '<p class="plot clamp3">' + esc(i.plot) + '</p>' : '') + '</div>';

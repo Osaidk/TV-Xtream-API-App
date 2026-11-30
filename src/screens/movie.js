@@ -51,8 +51,8 @@ export class MovieScreen {
     this.el.querySelector('.backdrop').style.backgroundImage = bd ? 'url("' + bd.replace(/"/g, '%22') + '")' : '';
     this.btns = this.buttons();
     this.btn = Math.min(this.btn, this.btns.length - 1);
-    const meta = [i.year, fmtRuntime(i.duration), i.rating ? '★ ' + i.rating : '', i.genre]
-      .filter(Boolean).map(esc).join('<span class="dot">·</span>');
+    const meta = [i.rating ? '★ ' + i.rating : '', i.year, fmtRuntime(i.duration), i.genre]
+      .filter(Boolean).map((t, n) => '<span class="pill' + (/^★/.test(t) ? ' rate' : '') + '">' + esc(t) + '</span>').join('');
     this.el.querySelector('.details-body').innerHTML =
       art(i.poster, i.name, 'poster lg') +
       '<div class="details-text"><h1>' + esc(i.name) + '</h1><div class="meta">' + meta + '</div>' +

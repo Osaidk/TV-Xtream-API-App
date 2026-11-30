@@ -41,7 +41,7 @@ class Virtual {
     if (this.onFocus && this.items.length) this.onFocus(this.item, this.index);
   }
   setActive(a) { if (a !== this.active) { this.active = a; this.el.classList.toggle('active', a); this.paint(); } }
-  setEmpty(text) { this.emptyText = text; this.emptyEl.textContent = text; }
+  setEmpty(text) { this.emptyText = text; }
 
   focus(i) {
     if (!this.items.length) return false;
@@ -69,7 +69,11 @@ class Virtual {
     if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
     const n = this.items.length;
     this.emptyEl.style.display = n ? 'none' : '';
-    this.emptyEl.textContent = this.emptyText;
+    // While loading, show static placeholder shapes (no shimmer animation: nothing to repaint).
+    const loading = this.emptyText === 'Loading…';
+    this.emptyEl.className = 'v-empty ' + (loading ? 'skel' : 'empty');
+    if (loading) this.emptyEl.innerHTML = this.skeleton();
+    else this.emptyEl.textContent = this.emptyText;
     if (!n) { this.clear(); this.bar.parentNode.style.display = 'none'; return; }
     const L = this.layout();
     const start = L.first * L.per;
@@ -133,6 +137,13 @@ export class VList extends Virtual {
     return { first: this.first, vis, per: 1, lineH: this.rowH };
   }
   position(i) { return 'top:' + i * this.rowH + 'px;height:' + this.rowH + 'px'; }
+  skeleton() {
+    let html = '';
+    for (let i = 0; i < this.visibleRows(); i++) {
+      html += '<div class="skel-row" style="top:' + i * this.rowH + 'px;height:' + this.rowH + 'px"><i></i><b style="width:' + (40 + ((i * 37) % 45)) + '%"></b></div>';
+    }
+    return html;
+  }
   key(k) {
     const page = this.visibleRows() - 1;
     if (k === 'up') return this.move(-1);
@@ -160,6 +171,13 @@ export class Grid extends Virtual {
     if (row > this.first + vis - 1) this.first = row - vis + 1;
     this.first = Math.max(0, Math.min(this.first, rows - vis));
     return { first: this.first, vis, per: this.cols, lineH: this.cellH };
+  }
+  skeleton() {
+    let html = '';
+    for (let i = 0; i < this.cols * this.visibleRows(); i++) {
+      html += '<div class="skel-cell" style="left:' + (i % this.cols) * this.cellW + 'px;top:' + Math.floor(i / this.cols) * this.cellH + 'px;width:' + this.cellW + 'px"><i></i><b></b></div>';
+    }
+    return html;
   }
   position(i) {
     return 'left:' + (i % this.cols) * this.cellW + 'px;top:' + Math.floor(i / this.cols) * this.cellH + 'px;width:' + this.cellW + 'px;height:' + this.cellH + 'px';

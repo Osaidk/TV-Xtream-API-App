@@ -12,6 +12,7 @@
       try { modern = typeof Object.entries === 'function' && typeof fetch === 'function' && !!new Function('return async function () {}'); } catch (e) {}
       if (/[?&]legacy=1/.test(location.search)) modern = false;
       window.__xtpBuild = modern ? '' : '.legacy';
+      if (!modern) document.documentElement.className = 'legacy'; // CSS turns animations off on old TVs
       document.write('<link rel="stylesheet" href="css/app' + window.__xtpBuild + '.css">');
     })();
   </script>
