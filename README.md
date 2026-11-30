@@ -18,6 +18,7 @@ reports from other models are welcome (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 **Features**
 - Live TV: categories, channel list with logos, now/next guide, favorites, remembers your last channel
+- Channel list over the video while watching: browse, switch category and change channel without leaving full screen
 - Full-screen player: channel up/down, type a channel number, auto-reconnect, clear error messages
 - Movies and series: poster grids, details pages, seasons and episodes, resume where you stopped, auto-play next episode
 - Home screen with *Continue watching* and *Recent channels*
@@ -102,6 +103,7 @@ tizen run -p XtrmPlayr1.XtreamPlayer -t <device-name>
 | **Red** | Add/remove favorite |
 | CH +/− | Page through long lists; change channel while watching |
 | 0–9 | Type a channel number while watching live TV |
+| OK or ◀ (while watching live TV) | Open the channel list over the video; ◀ again for categories |
 | ◀ ▶ (while watching a movie) | Seek 10 s (holding speeds up to 30 s / 60 s) |
 | ⏯ / OK (movie) | Pause / play |
 | Info | Show/hide the on-screen info |

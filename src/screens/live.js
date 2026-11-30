@@ -73,8 +73,20 @@ export class LiveScreen {
   show(first) {
     if (!first && this.chans) {
       // Coming back from the player: favourites may have changed, follow the channel we zapped to.
-      if (this.cats.item && this.cats.item.id === FAV) this.loadCategory(true);
       const last = store.lastLive();
+      // Switched category from the player's channel list: follow it here.
+      if (last && last.catId && last.catId !== this.loadedCat && this.categories) {
+        const ci = this.categories.findIndex((c) => c.id === last.catId);
+        if (ci >= 0) {
+          this.pendingChannel = last.channelId;
+          this.cats.focus(ci);
+          this.loadSoon.cancel();
+          this.loadCategory();
+          this.setFocus('chans');
+          return;
+        }
+      }
+      if (this.cats.item && this.cats.item.id === FAV) this.loadCategory(true);
       if (last) {
         const i = this.channels.findIndex((c) => c.id === last.channelId);
         if (i >= 0) this.chans.focus(i);
@@ -164,7 +176,7 @@ export class LiveScreen {
     if (k === 'left') { this.setFocus('cats'); return true; }
     if (k === 'enter' && this.chans.item) {
       store.setLastLive({ catId: this.loadedCat, channelId: this.chans.item.id });
-      playLive(this.channels, this.chans.index);
+      playLive(this.channels, this.chans.index, this.loadedCat);
       return true;
     }
     if (k === 'red' && this.chans.item) {

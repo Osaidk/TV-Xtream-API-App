@@ -6,8 +6,8 @@ import { PlayerScreen } from './player.js';
 import { MovieScreen } from './movie.js';
 import { SeriesScreen } from './series.js';
 
-export function playLive(list, index) {
-  ctx.router.push(new PlayerScreen({ mode: 'live', list, index }));
+export function playLive(list, index, catId) {
+  ctx.router.push(new PlayerScreen({ mode: 'live', list, index, catId }));
 }
 
 // list: movies or episodes (episodes carry series info for "continue watching")

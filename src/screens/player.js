@@ -5,6 +5,7 @@ import { store } from '../storage.js';
 import { toast } from '../ui.js';
 import { player } from '../player.js';
 import { toggleFav } from './nav.js';
+import { ChannelList } from './channel-list.js';
 
 const OSD_MS = 5000;
 const LIVE_RETRIES = [1500, 4000]; // automatic reconnect delays for live streams
@@ -15,6 +16,7 @@ export class PlayerScreen {
     this.mode = opts.mode; // 'live' | 'vod'
     this.list = opts.list;
     this.index = opts.index || 0;
+    this.catId = opts.catId || null; // live: category the list came from, if any
     this.startMs = opts.startMs || 0;
     this.retries = 0;
     this.seekTarget = null;
@@ -45,6 +47,12 @@ export class PlayerScreen {
     player.on('ended', () => this.onEnded());
     player.on('error', (msg) => this.onError(msg));
     this.ui = setInterval(() => this.updateUi(), 1000);
+    if (this.live) {
+      this.chlist = new ChannelList(el, {
+        playing: () => this.item,
+        onTune: (list, index, catId) => this.tune(list, index, catId),
+      });
+    }
   }
 
   show(first) {
@@ -67,6 +75,7 @@ export class PlayerScreen {
     this.openSoon.cancel();
     this.seekSoon.cancel();
     this.numSoon.cancel();
+    if (this.chlist) this.chlist.destroy();
   }
 
   // ------------------------------------------------------------- playback
@@ -164,7 +173,21 @@ export class PlayerScreen {
   // ------------------------------------------------------------- live helpers
   zap(delta) {
     if (this.list.length < 2) return;
-    this.index = (this.index + delta + this.list.length) % this.list.length;
+    this.tuneIndex((this.index + delta + this.list.length) % this.list.length);
+  }
+
+  // From the channel list: possibly a different category's list.
+  tune(list, index, catId) {
+    const same = list[index] && list[index].id === this.item.id;
+    this.list = list;
+    this.catId = catId;
+    store.setLastLive({ catId, channelId: list[index].id });
+    if (same) { this.index = index; this.renderOsd(); this.showOsd(); return; }
+    this.tuneIndex(index);
+  }
+
+  tuneIndex(i) {
+    this.index = i;
     this.retries = 0;
     this.triedOther = false;
     this.forceFormat = null;
@@ -261,7 +284,7 @@ export class PlayerScreen {
       (cur ? '<div class="now">' + esc(cur.title) + '<span class="muted"> ' + fmtClock(new Date(cur.start * 1000)) + ' – ' + fmtClock(new Date(cur.end * 1000)) + '</span></div>' +
         '<div class="bar"><div style="width:' + pct + '%"></div></div>' : '<div class="now muted">No guide information</div>') +
       (next ? '<div class="next"><span class="muted">Next ' + fmtClock(new Date(next.start * 1000)) + '</span> ' + esc(next.title) + '</div>' : '') +
-      '</div><div class="osd-keys muted">▲▼ Channel · 0-9 Number · <span class="k-red-dot"></span> Favorite</div></div>';
+      '</div><div class="osd-keys muted">OK Channel list · ▲▼ Channel · 0-9 Number · <span class="k-red-dot"></span> Favorite</div></div>';
   }
 
   renderVodBar() {
@@ -296,6 +319,7 @@ export class PlayerScreen {
 
   // ------------------------------------------------------------- keys
   key(k) {
+    if (this.chlist && this.chlist.isOpen) return this.chlist.key(k);
     if (k === 'back') {
       if (this.digits) { this.digits = ''; this.numEl.classList.remove('show'); this.numSoon.cancel(); return true; }
       return false; // router pops; hide() saves progress
@@ -312,11 +336,12 @@ export class PlayerScreen {
       if (k === 'down' || k === 'chdown') { this.zap(1); return true; }
       if (/^d\d$/.test(k)) { this.typeDigit(k.slice(1)); return true; }
       if (k === 'red') { toggleFav('live', this.item); this.renderOsd(); this.showOsd(); return true; }
-      if (k === 'enter' || k === 'left' || k === 'right') {
-        if (this.el.classList.contains('osd-on') && k === 'enter') this.el.classList.remove('osd-on');
-        else { this.renderOsd(); this.showOsd(); }
+      if (k === 'enter' || k === 'left') {
+        this.el.classList.remove('osd-on');
+        this.chlist.open(this.list, this.index, this.catId);
         return true;
       }
+      if (k === 'right') { this.renderOsd(); this.showOsd(); return true; }
       return true;
     }
 

@@ -99,13 +99,39 @@ function up() {
     await wait(2200);
     check(await waitPlaying(1), 'typing 1-2 on the remote tunes channel 12');
     const ch12 = await text('.osd-title');
+
+    console.log('Channel list in the player');
+    await press('Enter');
+    await page.waitForSelector('.chlist.open .chl-chans .row.focused');
+    check((await text('.chlist .row.focused .name')) === ch12, 'OK opens the channel list on the playing channel');
+    check((await page.$('.chlist .row.focused .playing')) !== null, 'the playing channel is marked LIVE');
+    await press('ArrowDown', 2);
+    const pick = await text('.chlist .row.focused .name');
+    await wait(500);
+    await shot('04b-player-channel-list');
+    await press('Enter');
+    await wait(600);
+    check((await page.$('.chlist.open')) === null && (await waitPlaying(1)) && (await text('.osd-title')) === pick, 'OK on another channel switches to it (' + pick + ')');
+    await press('Enter');
+    await page.waitForSelector('.chlist.open');
+    await press('ArrowLeft');
+    await page.waitForSelector('.chlist.with-cats .chl-catlist .row.focused');
+    check((await text('.chl-catlist .row.focused .name')) === 'News', '◀ opens categories on the current one (News)');
+    await press('ArrowDown'); await press('Enter');
+    await page.waitForFunction(() => document.querySelector('.chl-title').textContent === 'Sports' && document.querySelector('.chl-chans .row.focused'));
+    const sport = await text('.chlist .row.focused .name');
+    await press('Enter');
+    await wait(600);
+    check(await waitPlaying(1), 'switching category inside the player works (' + sport + ')');
     await press('Backspace');
     await page.waitForSelector('.live .col-chans .row.focused');
-    check((await text('.col-chans .row.focused .name')) === ch12, 'back to the list, focus follows the channel you zapped to');
+    await wait(800);
+    check((await text('.col-cats .row.selected .name')) === 'Sports' && (await text('.col-chans .row.focused .name')) === sport,
+      'back in Live TV, it follows the category and channel you ended on');
 
     console.log('Large category');
     await press('ArrowLeft');
-    await press('ArrowDown', 8, 40);
+    await press('ArrowDown', 7, 40);
     await page.waitForFunction(() => document.querySelector('.col-cats .row.selected .count') && document.querySelector('.col-cats .row.selected .count').textContent === '2500', null, { timeout: 8000 });
     await press('ArrowRight');
     const t0 = Date.now();

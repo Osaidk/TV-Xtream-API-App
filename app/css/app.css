@@ -298,8 +298,28 @@ svg { fill: currentColor; }
 /* toast: dark pill with accent edge */
 #toast { background: #1d2534; color: var(--text); box-shadow: inset 0 0 0 2px var(--accent); }
 
+/* channel list over live video */
+.chlist { position: absolute; left: 0; top: 0; height: 1080px; display: flex; transform: translateX(-102%); visibility: hidden; transition: transform .18s ease-out, visibility .18s; z-index: 5; }
+.chlist.open { transform: none; visibility: visible; }
+.chl-cats { display: none; width: 400px; height: 1080px; padding: 56px 16px 0 40px; background: rgba(6,9,15,.97); }
+.chlist.with-cats .chl-cats { display: block; }
+.chl-main { position: relative; width: 780px; height: 1080px; padding: 56px 32px 0 40px; background: rgba(11,15,23,.93); box-shadow: inset -1px 0 0 rgba(255,255,255,.08); }
+.chl-head { height: 72px; display: flex; align-items: center; justify-content: space-between; font-size: 34px; font-weight: 700; padding-right: 14px; }
+.chl-count { font-size: 24px; color: var(--muted); font-weight: 400; }
+.chl-chans { height: 672px; }
+.chl-catlist { height: 900px; }
+.chl-now { height: 150px; margin-top: 12px; padding: 18px 14px 0 0; border-top: 2px solid var(--line); font-size: 26px; overflow: hidden; }
+.chl-prog { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chl-prog .when { color: var(--live); font-weight: 700; font-size: 22px; margin-right: 14px; }
+.chl-prog.next { color: var(--muted); margin-top: 10px; }
+.chl-prog.next .when { color: var(--muted); }
+.chl-now .bar { margin: 10px 0 0; }
+.chl-keys { position: absolute; bottom: 40px; left: 40px; font-size: 21px; color: var(--muted); }
+.vlist .row .playing { color: var(--live); font-size: 20px; font-weight: 700; margin-left: 14px; letter-spacing: .5px; }
+.vlist.active .row.focused .playing { color: #fff; }
+
 /* 2015–2017 TVs: keep it smooth by not animating anything */
 .legacy .screen, .legacy .spinner { animation: none; }
-.legacy .tile, .legacy .btn, .legacy .poster-card, .legacy .strip, .legacy .wide-card, .legacy .logo-card, .legacy #toast, .legacy .osd { transition: none; }
+.legacy .tile, .legacy .btn, .legacy .poster-card, .legacy .strip, .legacy .wide-card, .legacy .logo-card, .legacy #toast, .legacy .osd, .legacy .chlist { transition: none; }
 .legacy .spinner { border-top-color: rgba(255,255,255,.18); border-right-color: var(--accent); }
 .screen.player { animation: none; }
