@@ -194,3 +194,10 @@ How:
 - Multiple accounts and a parental PIN
 
 Use this app only with services you're entitled to watch.
+
+## Contributing and license
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+Released under the [MIT License](LICENSE).

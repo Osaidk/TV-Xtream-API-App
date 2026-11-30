@@ -1,0 +1,60 @@
+name: Bug report
+description: Something doesn't work on the TV or in the simulator
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never include your server URL, username, password or M3U link** — not in the text, screenshots or logs.
+        Describe your provider in general terms instead (for example "HLS-only account").
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      options:
+        - On a Samsung TV
+        - In the browser simulator
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: tv
+    attributes:
+      label: TV model and year
+      description: Settings → Support → About This TV. Leave empty for the simulator only.
+      placeholder: Samsung QN65Q70AA (2021)
+  - type: input
+    id: version
+    attributes:
+      label: App version or commit
+      description: Settings → Account → App version, or the commit you're on.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+      placeholder: |
+        1. Opened Live TV
+        2. Selected a 4K channel
+        3. Expected it to play, but got "Couldn't connect to the stream"
+    validations:
+      required: true
+  - type: dropdown
+    id: content
+    attributes:
+      label: What kind of content?
+      multiple: true
+      options:
+        - Live channel (HD)
+        - Live channel (4K)
+        - Movie
+        - Series episode
+        - Not playback related
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Simulator: the `relay` lines from the terminal and `[simulator]` lines from Chrome's console.
+        Remove your provider's address before pasting.
+      render: text

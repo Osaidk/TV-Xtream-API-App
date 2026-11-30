@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest an improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Requests for channels, playlists or provider accounts will be closed — this is a player only.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: The problem or situation, from a viewer's point of view.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: Ideas for the screens or remote buttons involved, if you have them.
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else?
+      description: Examples from other players, screenshots without personal details, etc.
