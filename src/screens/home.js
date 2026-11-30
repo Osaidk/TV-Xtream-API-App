@@ -1,0 +1,114 @@
+import { ctx } from '../ctx.js';
+import { esc, icons, art, fmtClock, fmtDate, fmtDuration } from '../util.js';
+import { store } from '../storage.js';
+import { hints } from '../ui.js';
+import { LiveScreen } from './live.js';
+import { CatalogScreen } from './catalog.js';
+import { FavoritesScreen } from './favorites.js';
+import { SearchScreen } from './search.js';
+import { SettingsScreen } from './settings.js';
+import { playLive, playVod, resumeEpisode } from './nav.js';
+
+const TILES = [
+  { id: 'live', label: 'Live TV', icon: 'live', open: () => new LiveScreen() },
+  { id: 'movies', label: 'Movies', icon: 'movie', open: () => new CatalogScreen('movie') },
+  { id: 'series', label: 'Series', icon: 'series', open: () => new CatalogScreen('series') },
+  { id: 'favorites', label: 'Favorites', icon: 'star', open: () => new FavoritesScreen() },
+  { id: 'search', label: 'Search', icon: 'search', open: () => new SearchScreen() },
+  { id: 'settings', label: 'Settings', icon: 'settings', open: () => new SettingsScreen() },
+];
+const ROW_W = 1792; // visible width of a row
+
+export class HomeScreen {
+  constructor() {
+    this.cls = 'home';
+    this.row = 0;
+    this.cols = [0, 0, 0];
+  }
+
+  mount(el) {
+    const acc = ctx.api.accountSummary();
+    el.innerHTML =
+      '<header class="topbar"><div class="title"><span class="logo-mark sm">▶</span>Xtream Player</div>' +
+      '<div class="right"><span class="muted">' + esc(acc.username) +
+      (acc.expires ? ' · Expires ' + esc(fmtDate(acc.expires)) : '') + '</span><span class="clock"></span></div></header>' +
+      '<div class="home-rows"></div>' +
+      hints([['arrows', 'Move'], ['ok', 'Open'], ['back', 'Exit']]);
+    this.rowsEl = el.querySelector('.home-rows');
+    this.tick = setInterval(() => this.clock(), 10000);
+    this.clock();
+  }
+
+  clock() {
+    const c = this.el.querySelector('.clock');
+    if (c) c.textContent = fmtClock();
+  }
+
+  show() {
+    this.build();
+    this.render();
+  }
+
+  unmount() { clearInterval(this.tick); }
+
+  build() {
+    this.rows = [{ title: '', type: 'tiles', items: TILES }];
+    const cont = store.continueWatching();
+    if (cont.length) this.rows.push({ title: 'Continue watching', type: 'continue', items: cont });
+    const recent = store.recentChannels();
+    if (recent.length) this.rows.push({ title: 'Recent channels', type: 'channels', items: recent });
+    this.row = Math.min(this.row, this.rows.length - 1);
+  }
+
+  render() {
+    this.rowsEl.innerHTML = this.rows.map((r, ri) => {
+      const col = Math.min(this.cols[ri] || 0, r.items.length - 1);
+      const w = r.type === 'tiles' ? 296 : r.type === 'continue' ? 380 : 250;
+      const perView = Math.floor(ROW_W / w);
+      const off = Math.max(0, Math.min(col - perView + 2, r.items.length - perView)) * w;
+      const cards = r.items.map((it, i) => {
+        const f = ri === this.row && i === col ? ' focused' : '';
+        if (r.type === 'tiles') {
+          return '<div class="tile' + f + '" style="width:' + (w - 24) + 'px"><div class="tile-icon">' + icons[it.icon] + '</div><div class="tile-label">' + esc(it.label) + '</div></div>';
+        }
+        if (r.type === 'continue') {
+          const m = it.meta;
+          const pct = it.dur ? Math.min(100, (it.pos / it.dur) * 100) : 0;
+          const title = m.kind === 'episode' ? m.seriesName : m.name;
+          const sub = m.kind === 'episode' ? 'S' + m.season + ' E' + m.num + (m.title ? ' · ' + m.title : '') : fmtDuration(Math.max(0, it.dur - it.pos)) + ' left';
+          return '<div class="wide-card' + f + '" style="width:' + (w - 24) + 'px">' + art(m.poster, title, 'wide') +
+            '<div class="bar"><div style="width:' + pct + '%"></div></div><div class="card-title">' + esc(title) + '</div><div class="card-sub">' + esc(sub) + '</div></div>';
+        }
+        return '<div class="logo-card' + f + '" style="width:' + (w - 24) + 'px">' + art(it.logo, it.name, 'logo') + '<div class="card-title">' + esc(it.name) + '</div></div>';
+      }).join('');
+      return '<section class="hrow ' + r.type + '">' + (r.title ? '<h3>' + esc(r.title) + '</h3>' : '') +
+        '<div class="strip" style="transform:translateX(' + -off + 'px)">' + cards + '</div></section>';
+    }).join('');
+  }
+
+  key(k) {
+    const r = this.rows[this.row];
+    if (k === 'left' || k === 'right') {
+      const c = (this.cols[this.row] || 0) + (k === 'left' ? -1 : 1);
+      if (c >= 0 && c < r.items.length) { this.cols[this.row] = c; this.render(); }
+      return true;
+    }
+    if (k === 'up' || k === 'down') {
+      const n = this.row + (k === 'up' ? -1 : 1);
+      if (n >= 0 && n < this.rows.length) { this.row = n; this.render(); }
+      return true;
+    }
+    if (k === 'enter') {
+      const it = r.items[this.cols[this.row] || 0];
+      if (r.type === 'tiles') ctx.router.push(it.open());
+      else if (r.type === 'channels') playLive(r.items, this.cols[this.row] || 0);
+      else if (r.type === 'continue') {
+        const m = it.meta;
+        if (m.kind === 'episode') resumeEpisode(m, it.pos);
+        else playVod([m], 0, it.pos * 1000);
+      }
+      return true;
+    }
+    return false;
+  }
+}

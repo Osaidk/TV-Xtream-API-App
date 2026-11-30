@@ -1,0 +1,176 @@
+# Xtream Player for Samsung TV (Tizen)
+
+An IPTV player for Samsung Smart TVs that works with any provider using the **Xtream Codes API**.
+You sign in with your provider's server URL, username and password.
+
+**Tuned for the Samsung Q70A (2021, Tizen 6.0, Chromium 76 web engine).** It should also run on other
+Samsung TVs from 2021 on. Older TVs need `target` in `scripts/build.js` lowered (2018 = `chrome56`).
+
+**Features**
+- Live TV: categories, channel list with logos, now/next guide, favorites, remembers your last channel
+- Full-screen player: channel up/down, type a channel number, auto-reconnect, clear error messages
+- Movies and series: poster grids, details pages, seasons and episodes, resume where you stopped, auto-play next episode
+- Home screen with *Continue watching* and *Recent channels*
+- Search across all channels, movies and series
+- Settings: switch live streams between MPEG-TS and HLS, refresh lists, account info, sign out
+- Built for TV hardware (details under *Performance* below)
+
+The app is plain HTML/CSS/JavaScript. Video plays through Samsung's built-in **AVPlay** player, which
+handles MPEG-TS, HLS, H.264/HEVC and AC3 audio.
+
+---
+
+## Install it on your Samsung TV
+
+You need a computer (Windows, Mac or Linux) on the **same Wi-Fi network** as the TV. This is a one-time setup.
+
+### 1. Install Tizen Studio
+1. Download **Tizen Studio with IDE** from https://developer.tizen.org/development/tizen-studio/download
+2. Open the **Package Manager** (it opens after install, or run it from the Tizen Studio folder).
+3. On the **Extension SDK** tab, install:
+   - **TV Extensions** (latest version)
+   - **Samsung Certificate Extension**
+
+### 2. Turn on developer mode on the TV
+1. On the TV, open **Apps**.
+2. Type **1 2 3 4 5** on the remote. On remotes without number buttons, use the on-screen number pad.
+3. Switch **Developer mode** to **On** and enter your **computer's IP address**.
+4. Restart the TV completely: hold the power button until it turns off and on again.
+5. Find the **TV's IP address**: Settings → General → Network → Network Status → IP Settings.
+
+### 3. Connect Tizen Studio to the TV
+1. In Tizen Studio: **Tools → Device Manager**.
+2. Click **Remote Device Manager** → **+** → enter a name, the TV's IP address, port **26101** → OK.
+3. Switch the connection **On**. The TV should appear in the device list.
+
+### 4. Create a Samsung certificate
+A Samsung TV only installs apps signed with a Samsung certificate made for that TV.
+1. **Tools → Certificate Manager → +**
+2. Choose **Samsung** → **TV** → create a new certificate profile (any name).
+3. Create a new **author certificate** (any name and password; keep the password).
+4. Log in with your **Samsung account** when asked.
+5. For the **distributor certificate**, keep privilege **Public**. The TV's device ID (DUID) is filled
+   in automatically because the TV is connected. If it isn't, add it manually from the Device Manager.
+6. Finish. Make sure this profile is marked **active**.
+
+### 5. Import and run the app
+1. **File → Import → General → Existing Projects into Workspace**.
+2. Select the **`app`** folder from this project → Finish.
+3. Right-click the **XtreamPlayer** project → **Run As → Tizen Web Application**.
+
+The app installs and opens on the TV. It stays in the TV's Apps list after that.
+
+To see the console and network requests while it runs on the TV, choose **Debug As → Tizen Web Application**.
+That opens Chrome DevTools connected to the TV.
+
+### Command-line alternative
+If you prefer the terminal (with Tizen Studio's `tools` and `tools/ide/bin` folders on your PATH):
+```bash
+sdb connect <TV-IP>
+sdb devices                                    # note the device name
+tizen package -t wgt -s <your-cert-profile> -- ./app
+tizen install -n "Xtream Player.wgt" -t <device-name> -- ./app
+tizen run -p XtrmPlayr1.XtreamPlayer -t <device-name>
+```
+
+### Troubleshooting
+| Problem | Fix |
+|---|---|
+| TV doesn't show in Device Manager | Check developer mode has **your computer's** IP, the TV was fully restarted, and both are on the same network. |
+| "Install failed … certificate" | The certificate must be a **Samsung** (not Tizen) certificate that includes this TV's DUID. |
+| Live channels won't start | In the app's Settings, switch the live format to **HLS (.m3u8)**. |
+| App disappears after some days | Some models remove developer apps when developer mode is turned off. Turn it on again and reinstall. |
+
+---
+
+## Remote control
+
+| Button | What it does |
+|---|---|
+| Arrows / OK | Move and select |
+| Back | Go back (on Home: asks to exit) |
+| **Red** | Add/remove favorite |
+| CH +/− | Page through long lists; change channel while watching |
+| 0–9 | Type a channel number while watching live TV |
+| ◀ ▶ (while watching a movie) | Seek 10 s (holding speeds up to 30 s / 60 s) |
+| ⏯ / OK (movie) | Pause / play |
+| Info | Show/hide the on-screen info |
+
+---
+
+## Develop and test without a TV (browser simulator)
+
+Requires Node.js 18+ and ffmpeg.
+
+```bash
+npm install
+npm run media        # generates test video streams (once)
+npm run dev          # builds and starts the simulator
+```
+- Open **http://localhost:8080** in Chrome.
+- Sign in with server `http://localhost:8081`, username `demo`, password `demo` (a fake provider
+  with 2,700+ channels, movies, series and a guide).
+- Keys: arrows, **Enter** = OK, **Backspace/Esc** = Back, **R** = red, **PageUp/PageDown** = CH +/−,
+  **Space** = play/pause, digits.
+
+`dev/tizen-sim.js` stands in for Samsung's AVPlay using a browser `<video>` element. It is only used
+by the simulator and is never packaged.
+
+Automated test (drives the whole app with remote keys and saves screenshots to `screenshots/`):
+```bash
+npm test
+```
+
+`npm run build` makes the minified bundle that goes on the TV. `npm run build:debug` makes a readable one
+for stepping through code with Tizen Studio's debugger.
+
+### Project layout
+```
+app/                 ← the TV app (this folder is what gets installed)
+  config.xml           Tizen app manifest
+  index.html, css/, icon.png
+  js/app.js            built from src/ by `npm run build` — rebuild after changing src/
+src/                 ← app source (ES modules)
+  xtream.js            Xtream Codes API client
+  player.js            AVPlay wrapper
+  ui.js                virtualized list/grid, router, dialogs
+  screens/             login, home, live, catalog, movie, series, player, search, favorites, settings
+dev/                 ← simulator: fake Xtream server, AVPlay stand-in, test media
+tests/e2e.js         ← end-to-end test
+```
+
+## Performance
+
+Measured in the simulator with the CPU slowed 4× (roughly TV-class) and a provider with 20,000 channels
+and 24,000 movies in single categories (`MOCK_SCALE=8 node dev/server.js`, then `node tests/bench.js`):
+
+| | Before | After |
+|---|---|---|
+| Key press → screen updated, paging a 20,000-channel list (CH+/−) | 1,145 ms avg | **15 ms** |
+| Key press → screen updated, moving through a 24,000-poster grid | 1,224 ms avg | **18 ms** |
+| Key press → screen updated, holding ▼ in the channel list | 33 ms avg | **16 ms** |
+| Memory after browsing big lists and searching everything | 33 MB | **21 MB** |
+| App size (JavaScript) | 87 KB | **58 KB** |
+| Start-up with saved login (provider answering in 0.6 s) | ~0.95 s | **~0.2 s** |
+
+How:
+- **Lists reuse their rows**: only rows on screen exist, they're recycled while scrolling, and the
+  list moves with one GPU transform.
+- **One redraw per frame**: holding a remote button never builds up a queue of pending key presses.
+- **Pictures load when scrolling stops** (~0.16 s), so channel logos and posters don't slow scrolling.
+  Pictures already seen show instantly.
+- **The info panel and guide load once you stop on a channel**, not on every channel you pass.
+- **Memory**: only trimmed-down list data is kept (never the raw server reply), and only the 8 most
+  recently used lists are kept.
+- **Instant start**: Home opens with your saved account info while the login is re-checked in the background.
+- **Cheap visuals**: no blurred shadows or filters on anything that moves; animations use only transform/opacity.
+- **Playback**: AVPlay 4K mode is switched on for channels named 4K/UHD (the Q70A is a 4K TV), and
+  channel changes start 0.35 s after you stop pressing.
+
+## Not built yet
+- Full multi-day TV guide grid (XMLTV). The app shows now/next per channel today.
+- Catch-up / timeshift for channels that support it
+- Choosing audio and subtitle tracks
+- Multiple accounts and a parental PIN
+
+Use this app only with services you're entitled to watch.

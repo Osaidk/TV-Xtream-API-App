@@ -1,0 +1,139 @@
+// Simulator server (Node, no dependencies):
+//   :8080  serves the TV app with simulated Samsung APIs injected (AVPlay → <video>)
+//   :8081  a fake Xtream Codes provider with generated channels, movies, series, EPG and test streams
+// Login for the fake provider: server http://localhost:8081, username demo, password demo
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const data = require('./mock-data');
+
+const ROOT = path.join(__dirname, '..');
+const APP_PORT = Number(process.env.APP_PORT || 8080);
+const API_PORT = Number(process.env.API_PORT || 8081);
+const DELAY = Number(process.env.DELAY || 120); // simulated network latency (ms)
+const USER = 'demo';
+const PASS = 'demo';
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.json': 'application/json', '.mp4': 'video/mp4', '.ts': 'video/mp2t', '.m3u8': 'application/vnd.apple.mpegurl', '.xml': 'application/xml' };
+
+function sendFile(req, res, file, extraHeaders) {
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404); res.end('Not found'); return; }
+    const type = TYPES[path.extname(file)] || 'application/octet-stream';
+    const headers = Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache' }, extraHeaders || {});
+    const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    if (range) {
+      const start = range[1] ? Number(range[1]) : 0;
+      const end = range[2] ? Number(range[2]) : st.size - 1;
+      res.writeHead(206, Object.assign(headers, { 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 }));
+      fs.createReadStream(file, { start, end }).pipe(res);
+    } else {
+      res.writeHead(200, Object.assign(headers, { 'Content-Length': st.size }));
+      fs.createReadStream(file).pipe(res);
+    }
+  });
+}
+
+// ------------------------------------------------------------------ app server
+http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  let p = decodeURIComponent(url.pathname);
+  if (p === '/') p = '/index.html';
+  if (p === '/index.html') {
+    let html = fs.readFileSync(path.join(ROOT, 'app/index.html'), 'utf8');
+    html = html.replace('<script src="$WEBAPIS/webapis/webapis.js"></script>',
+      '<style>#av-player{visibility:hidden}html{background:#000}</style><script src="/sim/hls.min.js"></script><script src="/sim/mpegts.js"></script><script src="/sim/tizen-sim.js"></script>');
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.end(html);
+    return;
+  }
+  const sim = {
+    '/sim/hls.min.js': 'node_modules/hls.js/dist/hls.min.js',
+    '/sim/mpegts.js': 'node_modules/mpegts.js/dist/mpegts.js',
+    '/sim/tizen-sim.js': 'dev/tizen-sim.js',
+  };
+  if (sim[p]) return sendFile(req, res, path.join(ROOT, sim[p]));
+  const file = path.normalize(path.join(ROOT, 'app', p));
+  if (!file.startsWith(path.join(ROOT, 'app'))) { res.writeHead(403); res.end(); return; }
+  sendFile(req, res, file);
+}).listen(APP_PORT, () => console.log(`TV app simulator:  http://localhost:${APP_PORT}`));
+
+// ------------------------------------------------------------------ fake Xtream provider
+const CORS = { 'Access-Control-Allow-Origin': '*' };
+function json(res, obj) {
+  setTimeout(() => {
+    res.writeHead(200, Object.assign({ 'Content-Type': 'application/json' }, CORS));
+    res.end(JSON.stringify(obj));
+  }, DELAY);
+}
+const byCat = (list, cat) => (cat ? list.filter((x) => x.category_id === cat) : list);
+
+http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  const q = url.searchParams;
+  const base = `http://${req.headers.host}`;
+  const db = data.get(base);
+
+  if (p === '/player_api.php') {
+    const ok = q.get('username') === USER && q.get('password') === PASS;
+    const action = q.get('action');
+    if (!action) {
+      return json(res, ok ? {
+        user_info: { username: USER, password: PASS, message: 'Welcome to the simulator', auth: 1, status: 'Active', exp_date: String(Math.floor(Date.UTC(2027, 5, 30) / 1000)),
+          is_trial: '0', active_cons: '0', created_at: '1700000000', max_connections: '2', allowed_output_formats: ['m3u8', 'ts'] },
+        server_info: { url: req.headers.host.split(':')[0], port: String(API_PORT), https_port: '', server_protocol: 'http', rtmp_port: '', timezone: 'UTC',
+          timestamp_now: Math.floor(Date.now() / 1000), time_now: new Date().toISOString().replace('T', ' ').slice(0, 19) },
+      } : { user_info: { auth: 0 } });
+    }
+    if (!ok) return json(res, { user_info: { auth: 0 } });
+    const cat = q.get('category_id');
+    switch (action) {
+      case 'get_live_categories': return json(res, db.liveCats);
+      case 'get_live_streams': return json(res, byCat(db.live, cat));
+      case 'get_vod_categories': return json(res, db.vodCats);
+      case 'get_vod_streams': return json(res, byCat(db.vod, cat));
+      case 'get_series_categories': return json(res, db.seriesCats);
+      case 'get_series': return json(res, byCat(db.series, cat));
+      case 'get_vod_info': return json(res, data.vodInfo(db, q.get('vod_id')) || []);
+      case 'get_series_info': return json(res, data.seriesInfo(db, q.get('series_id')) || []);
+      case 'get_short_epg': return json(res, { epg_listings: data.epg(db, q.get('stream_id'), Number(q.get('limit') || 4)) });
+      default: return json(res, []);
+    }
+  }
+
+  // Images: /img/{poster|backdrop|logo}/{id}.svg?t=Title
+  let m = /^\/img\/(poster|backdrop|logo)\/([\w-]+)\.svg$/.exec(p);
+  if (m) {
+    res.writeHead(200, Object.assign({ 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=3600' }, CORS));
+    res.end(data.svg(m[1], m[2], q.get('t') || ''));
+    return;
+  }
+
+  // Streams: /live|movie|series/{user}/{pass}/{id}.{ext}
+  m = /^\/(live|movie|series)\/([^/]+)\/([^/]+)\/(\d+)\.(\w+)$/.exec(p);
+  if (m) {
+    const [, type, u, pw, id, ext] = m;
+    if (decodeURIComponent(u) !== USER || decodeURIComponent(pw) !== PASS) { res.writeHead(403, CORS); res.end(); return; }
+    if (type === 'live') {
+      const ch = db.live.find((c) => String(c.stream_id) === id);
+      if (!ch || ch.broken) { res.writeHead(404, CORS); res.end(); return; }
+      const v = (Number(id) % 3) + 1;
+      if (ext === 'm3u8') {
+        res.writeHead(302, Object.assign({ Location: `/media/hls${v}/index.m3u8` }, CORS));
+        res.end();
+        return;
+      }
+      return sendFile(req, res, path.join(__dirname, `media/live${v}.ts`), CORS);
+    }
+    return sendFile(req, res, path.join(__dirname, 'media/movie.mp4'), CORS);
+  }
+  if (p.startsWith('/media/')) {
+    const file = path.normalize(path.join(__dirname, p));
+    if (!file.startsWith(path.join(__dirname, 'media'))) { res.writeHead(403); res.end(); return; }
+    return sendFile(req, res, file, CORS);
+  }
+  res.writeHead(404, CORS);
+  res.end('Not found');
+}).listen(API_PORT, () => console.log(`Fake Xtream server: http://localhost:${API_PORT}  (user: ${USER} / pass: ${PASS})`));

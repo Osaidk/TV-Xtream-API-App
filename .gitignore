@@ -1,0 +1,7 @@
+node_modules/
+dev/media/*.ts
+dev/media/*.mp4
+dev/media/hls*/
+*.wgt
+.buildResult/
+dist/
