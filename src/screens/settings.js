@@ -16,8 +16,11 @@ export class SettingsScreen {
 
   rows() {
     const fmt = store.settings().liveFormat;
+    const used = ctx.liveFormat || ctx.api.liveFormat(fmt);
+    const name = (f) => (f === 'm3u8' ? 'HLS (.m3u8)' : 'MPEG-TS (.ts)');
     return [
-      { id: 'format', label: 'Live stream format', value: fmt === 'm3u8' ? 'HLS (.m3u8)' : 'MPEG-TS (.ts)', help: 'Try HLS if live channels stutter or fail to start.' },
+      { id: 'format', label: 'Live stream format', value: name(fmt),
+        help: used !== fmt ? 'Your provider only serves ' + name(used) + ' for this account, so that is used instead.' : 'Try HLS if live channels stutter or fail to start.' },
       { id: 'refresh', label: 'Refresh channel and movie lists', value: '', help: 'Reloads categories and lists from your provider.' },
       { id: 'logout', label: 'Sign out', value: '', help: 'Removes your login from this TV.' },
     ];
@@ -46,6 +49,7 @@ export class SettingsScreen {
     const r = rows[this.idx];
     if (r.id === 'format' && (k === 'enter' || k === 'left' || k === 'right')) {
       store.setSetting('liveFormat', store.settings().liveFormat === 'ts' ? 'm3u8' : 'ts');
+      ctx.liveFormat = null;
       this.render();
       return true;
     }

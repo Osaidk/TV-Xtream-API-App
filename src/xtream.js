@@ -280,6 +280,16 @@ export class Xtream {
       .sort((a, b) => a.start - b.start);
   }
 
+  // Live format to request: the user's choice, unless the provider says this account doesn't allow it
+  // (requesting a disallowed format gets refused with HTTP 403).
+  liveFormat(preferred) {
+    const allowed = this.accountSummary().formats.map((f) => f.toLowerCase());
+    if (!allowed.length || allowed.indexOf(preferred) > -1) return preferred;
+    if (allowed.indexOf('m3u8') > -1) return 'm3u8';
+    if (allowed.indexOf('ts') > -1) return 'ts';
+    return preferred;
+  }
+
   liveUrl(id, ext) { return this.streamUrl('live', id, ext || 'ts'); }
   movieUrl(id, ext) { return this.streamUrl('movie', id, ext || 'mp4'); }
   episodeUrl(id, ext) { return this.streamUrl('series', id, ext || 'mp4'); }

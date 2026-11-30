@@ -19,6 +19,7 @@ const APP_PORT = Number(process.env.APP_PORT || 8080);
 const API_PORT = Number(process.env.API_PORT || 8081);
 const DELAY = Number(process.env.DELAY || 120); // simulated network latency (ms)
 const USER = 'demo';
+const FORMATS = (process.env.MOCK_FORMATS || 'm3u8,ts').split(','); // e.g. MOCK_FORMATS=m3u8 to emulate an HLS-only account
 const PASS = 'demo';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml',
@@ -65,7 +66,8 @@ function relay(target, req, res, hops) {
   let u;
   try { u = new URL(target); } catch (e) { res.writeHead(400, CORS_ALL); res.end('Bad URL'); return; }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') { res.writeHead(400, CORS_ALL); res.end('Only http(s)'); return; }
-  const headers = { 'User-Agent': req.headers['user-agent'] || 'Mozilla/5.0', Accept: '*/*' };
+  // Some providers only accept certain players; try e.g. RELAY_UA="VLC/3.0.20 LibVLC/3.0.20" npm run dev
+  const headers = { 'User-Agent': process.env.RELAY_UA || req.headers['user-agent'] || 'Mozilla/5.0', Accept: '*/*' };
   if (req.headers.range) headers.Range = req.headers.range;
   const up = (u.protocol === 'https:' ? https : http).request(u, { method: 'GET', headers }, (ur) => {
     // Providers commonly redirect live streams to another server; follow here so Chrome never sees it.
@@ -76,7 +78,21 @@ function relay(target, req, res, hops) {
     }
     const type = ur.headers['content-type'] || '';
     // Log host + status only: the path contains your username and password.
-    if (!/player_api\.php/.test(u.pathname)) console.log(`relay  ${ur.statusCode}  ${u.host}  ${type || '?'}`);
+    const what = /player_api\.php/.test(u.pathname) ? 'api' : (u.pathname.match(/\.(\w+)$/) || [, 'stream'])[1];
+    if (what !== 'api' || ur.statusCode >= 400) console.log(`relay  ${ur.statusCode}  ${u.host}  ${what}  ${type || ''}`);
+    if (ur.statusCode >= 400) {
+      // Show the server's own explanation, if it sent one (e.g. "max connections reached").
+      let body = '';
+      ur.on('data', (c) => { if (body.length < 300) body += c.toString('utf8'); });
+      ur.on('end', () => {
+        const text = body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+        if (text) console.log(`       server says: ${text}`);
+        if (ur.statusCode === 403 && what === 'ts') console.log('       tip: in the app, Settings → Live stream format → HLS, or check Connections in Settings.');
+        res.writeHead(ur.statusCode, CORS_ALL);
+        res.end(body);
+      });
+      return;
+    }
     const out = Object.assign({ 'Content-Type': type || 'application/octet-stream', 'Cache-Control': 'no-cache' }, CORS_ALL);
     const playlist = ur.statusCode < 400 && (/mpegurl/i.test(type) || /\.m3u8(\?|$)/i.test(u.pathname));
     if (playlist) {
@@ -155,7 +171,7 @@ const apiServer = http.createServer((req, res) => {
     if (!action) {
       return json(res, ok ? {
         user_info: { username: USER, password: PASS, message: 'Welcome to the simulator', auth: 1, status: 'Active', exp_date: String(Math.floor(Date.UTC(2027, 5, 30) / 1000)),
-          is_trial: '0', active_cons: '0', created_at: '1700000000', max_connections: '2', allowed_output_formats: ['m3u8', 'ts'] },
+          is_trial: '0', active_cons: '0', created_at: '1700000000', max_connections: '2', allowed_output_formats: FORMATS },
         server_info: { url: req.headers.host.split(':')[0], port: String(API_PORT), https_port: '', server_protocol: 'http', rtmp_port: '', timezone: 'UTC',
           timestamp_now: Math.floor(Date.now() / 1000), time_now: new Date().toISOString().replace('T', ' ').slice(0, 19) },
       } : { user_info: { auth: 0 } });
@@ -192,6 +208,7 @@ const apiServer = http.createServer((req, res) => {
     if (type === 'live') {
       const ch = db.live.find((c) => String(c.stream_id) === id);
       if (!ch || ch.broken) { res.writeHead(404, CORS); res.end(); return; }
+      if (FORMATS.indexOf(ext) < 0 || process.env.MOCK_REFUSE === ext) { res.writeHead(403, CORS); res.end('Output format not allowed'); return; }
       const v = (Number(id) % 3) + 1;
       if (ext === 'm3u8') {
         res.writeHead(302, Object.assign({ Location: `/media/hls${v}/index.m3u8` }, CORS));

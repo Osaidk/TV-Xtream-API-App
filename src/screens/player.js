@@ -82,7 +82,8 @@ export class PlayerScreen {
     this.showOsd();
     let url;
     if (this.live) {
-      url = ctx.api.liveUrl(it.id, store.settings().liveFormat);
+      this.format = this.forceFormat || ctx.liveFormat || ctx.api.liveFormat(store.settings().liveFormat);
+      url = ctx.api.liveUrl(it.id, this.format);
       store.addRecentChannel(it);
       store.setLastLive(Object.assign({}, store.lastLive() || {}, { channelId: it.id }));
       this.loadEpg(it);
@@ -93,6 +94,7 @@ export class PlayerScreen {
     try {
       await player.open(url, { live: this.live, startMs: this.startMs, uhd: /(^|[^a-z0-9])(4k|uhd|2160p?)([^a-z0-9]|$)/i.test(it.name) });
       if (target !== this.item) return;
+      if (this.live && this.forceFormat) ctx.liveFormat = this.forceFormat; // the other format worked: keep it
       this.startMs = 0;
       this.retries = 0;
       this.playingAt = Date.now();
@@ -105,6 +107,15 @@ export class PlayerScreen {
   }
 
   onError(msg) {
+    // Some providers refuse one live format (often .ts) but serve the other: try it once, and if it
+    // works keep using it for the rest of this session.
+    if (this.live && !this.triedOther) {
+      this.triedOther = true;
+      this.forceFormat = this.format === 'ts' ? 'm3u8' : 'ts';
+      this.center.innerHTML = '<div class="spinner"></div>';
+      this.open();
+      return;
+    }
     if (this.live && this.retries < LIVE_RETRIES.length) {
       this.center.innerHTML = '<div class="spinner"></div><div class="state-text">Reconnecting…</div>';
       this.retryTimer = setTimeout(() => this.open(), LIVE_RETRIES[this.retries++]);
@@ -155,6 +166,8 @@ export class PlayerScreen {
     if (this.list.length < 2) return;
     this.index = (this.index + delta + this.list.length) % this.list.length;
     this.retries = 0;
+    this.triedOther = false;
+    this.forceFormat = null;
     player.close();
     this.center.innerHTML = '<div class="spinner"></div>';
     this.error = null;
@@ -292,7 +305,7 @@ export class PlayerScreen {
       if (this.el.classList.contains('osd-on')) this.el.classList.remove('osd-on'); else { this.renderOsd(); this.showOsd(); }
       return true;
     }
-    if (this.error && k === 'enter') { this.retries = 0; this.open(); return true; }
+    if (this.error && k === 'enter') { this.retries = 0; this.triedOther = false; this.forceFormat = null; this.open(); return true; }
 
     if (this.live) {
       if (k === 'up' || k === 'chup') { this.zap(-1); return true; }
