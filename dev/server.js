@@ -1,8 +1,15 @@
 // Simulator server (Node, no dependencies):
 //   :8080  serves the TV app with simulated Samsung APIs injected (AVPlay → <video>)
+//          + /proxy?url=…  relay so the app can use a REAL provider from Chrome (see below)
 //   :8081  a fake Xtream Codes provider with generated channels, movies, series, EPG and test streams
 // Login for the fake provider: server http://localhost:8081, username demo, password demo
+//
+// Why the relay: Chrome won't let a web page read data or streams from another server unless that
+// server allows it (CORS), and IPTV servers usually don't. The TV has no such restriction. In the
+// simulator, API calls and live streams go through this local relay instead. Both servers only listen
+// on 127.0.0.1, so nothing else on your network can use the relay.
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const data = require('./mock-data');
@@ -35,9 +42,74 @@ function sendFile(req, res, file, extraHeaders) {
   });
 }
 
+// ------------------------------------------------------------------ relay for real providers
+const CORS_ALL = { 'Access-Control-Allow-Origin': '*' };
+const PLAYLIST_MAX = 5 * 1024 * 1024;
+
+function proxyUrl(target) {
+  return '/proxy?url=' + encodeURIComponent(target);
+}
+
+// HLS playlists list their segments by (often relative) URL: point every one at the relay too.
+function rewritePlaylist(text, base) {
+  const abs = (x) => proxyUrl(new URL(x, base).href);
+  return text.split(/\r?\n/).map((line) => {
+    const t = line.trim();
+    if (!t) return line;
+    if (t[0] === '#') return line.replace(/URI="([^"]+)"/g, (m, uri) => 'URI="' + abs(uri) + '"');
+    return abs(t);
+  }).join('\n');
+}
+
+function relay(target, req, res, hops) {
+  let u;
+  try { u = new URL(target); } catch (e) { res.writeHead(400, CORS_ALL); res.end('Bad URL'); return; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') { res.writeHead(400, CORS_ALL); res.end('Only http(s)'); return; }
+  const headers = { 'User-Agent': req.headers['user-agent'] || 'Mozilla/5.0', Accept: '*/*' };
+  if (req.headers.range) headers.Range = req.headers.range;
+  const up = (u.protocol === 'https:' ? https : http).request(u, { method: 'GET', headers }, (ur) => {
+    // Providers commonly redirect live streams to another server; follow here so Chrome never sees it.
+    if ([301, 302, 303, 307, 308].indexOf(ur.statusCode) > -1 && ur.headers.location && hops < 6) {
+      ur.resume();
+      relay(new URL(ur.headers.location, u).href, req, res, hops + 1);
+      return;
+    }
+    const type = ur.headers['content-type'] || '';
+    // Log host + status only: the path contains your username and password.
+    if (!/player_api\.php/.test(u.pathname)) console.log(`relay  ${ur.statusCode}  ${u.host}  ${type || '?'}`);
+    const out = Object.assign({ 'Content-Type': type || 'application/octet-stream', 'Cache-Control': 'no-cache' }, CORS_ALL);
+    const playlist = ur.statusCode < 400 && (/mpegurl/i.test(type) || /\.m3u8(\?|$)/i.test(u.pathname));
+    if (playlist) {
+      const chunks = [];
+      let size = 0;
+      ur.on('data', (c) => { size += c.length; if (size <= PLAYLIST_MAX) chunks.push(c); });
+      ur.on('end', () => {
+        const body = rewritePlaylist(Buffer.concat(chunks).toString('utf8'), u.href);
+        res.writeHead(ur.statusCode, out);
+        res.end(body);
+      });
+      return;
+    }
+    ['content-length', 'content-range', 'accept-ranges'].forEach((h) => { if (ur.headers[h]) out[h] = ur.headers[h]; });
+    res.writeHead(ur.statusCode, out);
+    ur.pipe(res);
+  });
+  up.setTimeout(20000, () => up.destroy(new Error('timed out')));
+  up.on('error', (e) => {
+    console.log(`relay  ERROR  ${u.host}  ${e.message}`);
+    if (!res.headersSent) res.writeHead(502, CORS_ALL);
+    res.end();
+  });
+  // Channel changed or player closed: drop the upstream connection right away, so it doesn't
+  // count against the provider's connection limit.
+  res.on('close', () => up.destroy());
+  up.end();
+}
+
 // ------------------------------------------------------------------ app server
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/proxy') return relay(url.searchParams.get('url') || '', req, res, 0);
   let p = decodeURIComponent(url.pathname);
   if (p === '/') p = '/index.html';
   if (p === '/index.html') {
@@ -57,7 +129,7 @@ http.createServer((req, res) => {
   const file = path.normalize(path.join(ROOT, 'app', p));
   if (!file.startsWith(path.join(ROOT, 'app'))) { res.writeHead(403); res.end(); return; }
   sendFile(req, res, file);
-}).listen(APP_PORT, () => console.log(`TV app simulator:  http://localhost:${APP_PORT}`));
+}).listen(APP_PORT, '127.0.0.1', () => console.log(`TV app simulator:  http://localhost:${APP_PORT}`));
 
 // ------------------------------------------------------------------ fake Xtream provider
 const CORS = { 'Access-Control-Allow-Origin': '*' };
@@ -136,4 +208,4 @@ http.createServer((req, res) => {
   }
   res.writeHead(404, CORS);
   res.end('Not found');
-}).listen(API_PORT, () => console.log(`Fake Xtream server: http://localhost:${API_PORT}  (user: ${USER} / pass: ${PASS})`));
+}).listen(API_PORT, '127.0.0.1', () => console.log(`Fake Xtream server: http://localhost:${API_PORT}  (user: ${USER} / pass: ${PASS})`));

@@ -5,6 +5,18 @@
 (function () {
   var video = null, hls = null, ts = null, listener = {}, state = 'NONE', url = null, rect = null;
 
+  // Send other servers' API calls and live streams through the simulator's local relay
+  // (dev/server.js) — Chrome blocks reading them directly; the TV doesn't.
+  function proxify(u) {
+    try {
+      var x = new URL(u, location.href);
+      if (x.origin === location.origin || (x.protocol !== 'http:' && x.protocol !== 'https:')) return u;
+      return '/proxy?url=' + encodeURIComponent(x.href);
+    } catch (e) { return u; }
+  }
+  var realFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) { return realFetch(typeof input === 'string' ? proxify(input) : input, init); };
+
   function fire(name, arg) { try { if (listener[name]) listener[name](arg); } catch (e) { console.error(e); } }
 
   function ensureVideo() {
@@ -12,7 +24,7 @@
     video = document.createElement('video');
     video.id = 'sim-video';
     video.setAttribute('playsinline', '');
-    video.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;z-index:-1;background:#000;object-fit:contain';
+    video.style.cssText = 'position:fixed;left:0;top:0;width:1920px;height:1080px;z-index:-1;background:#000;object-fit:contain';
     document.body.insertBefore(video, document.body.firstChild);
     video.addEventListener('waiting', function () { if (state === 'PLAYING') fire('onbufferingstart'); });
     video.addEventListener('playing', function () { fire('onbufferingcomplete'); });
@@ -22,12 +34,12 @@
     return video;
   }
 
+  // AVPlay coordinates are the app's 1920x1080 space; the whole page is scaled by fitScreen().
   function applyRect() {
     if (!video) return;
-    if (!rect) { video.style.left = '0'; video.style.top = '0'; video.style.width = '100%'; video.style.height = '100%'; return; }
-    var s = (window.innerWidth || 1920) / 1920;
-    video.style.left = rect[0] * s + 'px'; video.style.top = rect[1] * s + 'px';
-    video.style.width = rect[2] * s + 'px'; video.style.height = rect[3] * s + 'px';
+    var r = rect || [0, 0, 1920, 1080];
+    video.style.left = r[0] + 'px'; video.style.top = r[1] + 'px';
+    video.style.width = r[2] + 'px'; video.style.height = r[3] + 'px';
   }
 
   function teardown() {
@@ -58,23 +70,41 @@
       var v = ensureVideo(), myUrl = url, done = false;
       v.style.display = '';
       function success() { if (done || url !== myUrl) return; done = true; state = 'READY'; ok && ok(); }
-      function error(code) { if (done || url !== myUrl) return; done = true; fail && fail(code || 'PLAYER_ERROR_CONNECTION_FAILED'); }
+      function error(code, why) {
+        if (done || url !== myUrl) return;
+        done = true;
+        console.warn('[simulator] stream failed:', code, why || '');
+        fail && fail(code || 'PLAYER_ERROR_CONNECTION_FAILED');
+      }
+      // Map library errors to AVPlay-style codes, so a codec problem isn't reported as a connection problem.
+      function code(isMedia) { return isMedia ? 'PLAYER_ERROR_NOT_SUPPORTED_FORMAT' : 'PLAYER_ERROR_CONNECTION_FAILED'; }
       v.onloadedmetadata = success;
-      v.onerror = function () { if (!done) error(); else if (state !== 'NONE') fire('onerror', 'PLAYER_ERROR_STREAMING_PLAYER'); };
+      v.onerror = function () {
+        var e = v.error || {};
+        if (!done) error(code(e.code === 3), 'video element error ' + e.code + ' ' + (e.message || ''));
+        else if (state !== 'NONE') fire('onerror', 'PLAYER_ERROR_STREAMING_PLAYER');
+      };
       if (/\.m3u8(\?|$)/i.test(myUrl) && window.Hls && Hls.isSupported()) {
         hls = new Hls();
-        hls.on(Hls.Events.ERROR, function (ev, d) { if (d.fatal) { if (!done) error(); else fire('onerror', 'PLAYER_ERROR_STREAMING_PLAYER'); } });
-        hls.loadSource(myUrl);
+        hls.on(Hls.Events.ERROR, function (ev, d) {
+          if (!d.fatal) return;
+          if (!done) error(code(d.type === 'mediaError'), 'hls.js ' + d.type + ' ' + d.details + (d.response ? ' HTTP ' + d.response.code : ''));
+          else fire('onerror', 'PLAYER_ERROR_STREAMING_PLAYER');
+        });
+        hls.loadSource(proxify(myUrl));
         hls.attachMedia(v);
       } else if (/\.ts(\?|$)/i.test(myUrl) && window.mpegts && mpegts.isSupported()) {
-        ts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: myUrl }, { enableStashBuffer: false });
-        ts.on(mpegts.Events.ERROR, function () { if (!done) error(); else fire('onerror', 'PLAYER_ERROR_CONNECTION_FAILED'); });
+        ts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: proxify(myUrl) }, { enableStashBuffer: false });
+        ts.on(mpegts.Events.ERROR, function (type, detail, info) {
+          if (!done) error(code(type === mpegts.ErrorTypes.MEDIA_ERROR), 'mpegts.js ' + type + ' ' + detail + ' ' + JSON.stringify(info || {}));
+          else fire('onerror', 'PLAYER_ERROR_CONNECTION_FAILED');
+        });
         ts.attachMediaElement(v);
         ts.load();
       } else {
         v.src = myUrl;
       }
-      setTimeout(function () { error('PLAYER_ERROR_TIMEOUT'); }, 20000);
+      setTimeout(function () { error('PLAYER_ERROR_TIMEOUT', 'no picture after 20 s'); }, 20000);
     },
     play: function () {
       if (state !== 'READY' && state !== 'PAUSED' && state !== 'PLAYING') invalid('play');
@@ -97,6 +127,18 @@
     suspend: function () { if (video) video.pause(); },
     restore: function () { if (video && state === 'PLAYING') video.play(); },
   };
+
+  // Show the 1920x1080 TV screen scaled to fit the browser window, centred, like a TV picture.
+  function fitScreen() {
+    var w = window.innerWidth, h = window.innerHeight;
+    var s = Math.min(w / 1920, h / 1080);
+    var de = document.documentElement;
+    de.style.transformOrigin = '0 0';
+    de.style.transform = Math.abs(s - 1) < 0.001 ? '' :
+      'translate(' + Math.round((w - 1920 * s) / 2) + 'px,' + Math.round((h - 1080 * s) / 2) + 'px) scale(' + s + ')';
+  }
+  window.addEventListener('resize', fitScreen);
+  fitScreen();
 
   window.webapis = { avplay: avplay, productinfo: { getDuid: function () { return 'SIMULATOR'; }, getModel: function () { return 'Browser simulator'; } } };
   window.tizen = {

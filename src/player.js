@@ -4,8 +4,8 @@
 
 const ERRORS = {
   PLAYER_ERROR_CONNECTION_FAILED: "Couldn't connect to the stream.",
-  PLAYER_ERROR_NOT_SUPPORTED_FILE: "This video format isn't supported by the TV.",
-  PLAYER_ERROR_NOT_SUPPORTED_FORMAT: "This video format isn't supported by the TV.",
+  PLAYER_ERROR_NOT_SUPPORTED_FILE: "This video format isn't supported on this device.",
+  PLAYER_ERROR_NOT_SUPPORTED_FORMAT: "This video format isn't supported on this device.",
   PLAYER_ERROR_INVALID_URI: 'The stream address is invalid.',
   PLAYER_ERROR_STREAMING_PLAYER: 'The stream stopped unexpectedly.',
   PLAYER_ERROR_TIMEOUT: 'The stream timed out.',
@@ -125,17 +125,17 @@ export class Player {
   currentTime() { try { return this.av.getCurrentTime() || 0; } catch (e) { return 0; } }
   duration() { try { return this.av.getDuration() || 0; } catch (e) { return 0; } }
 
-  // Video area in page CSS pixels; null = full screen. AVPlay wants 1920x1080-based coordinates.
+  // Video area in page CSS pixels; null = full screen. The app is laid out at 1920x1080, which is
+  // also the coordinate space AVPlay uses for an FHD app, so the numbers pass straight through.
   setRect(rect) {
     this.rect = rect;
     this.applyRect();
   }
   applyRect() {
     if (!this.av) return;
-    const scale = 1920 / (window.innerWidth || 1920);
-    const r = this.rect || { x: 0, y: 0, w: window.innerWidth || 1920, h: window.innerHeight || 1080 };
+    const r = this.rect || { x: 0, y: 0, w: 1920, h: 1080 };
     try {
-      this.av.setDisplayRect(Math.round(r.x * scale), Math.round(r.y * scale), Math.round(r.w * scale), Math.round(r.h * scale));
+      this.av.setDisplayRect(Math.round(r.x), Math.round(r.y), Math.round(r.w), Math.round(r.h));
     } catch (e) { /* only valid while a stream is open */ }
   }
 

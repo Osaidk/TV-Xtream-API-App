@@ -107,9 +107,20 @@ npm install
 npm run media        # generates test video streams (once)
 npm run dev          # builds and starts the simulator
 ```
-- Open **http://localhost:8080** in Chrome.
+- Open **http://localhost:8080** in Chrome. The 1920×1080 TV screen is scaled to fit the window.
 - Sign in with server `http://localhost:8081`, username `demo`, password `demo` (a fake provider
-  with 2,700+ channels, movies, series and a guide).
+  with 2,700+ channels, movies, series and a guide), **or with your real provider's details**.
+
+**Using a real provider in the simulator.** Chrome blocks a web page from reading another server's
+data or streams unless that server allows it, and IPTV servers usually don't (the TV has no such
+restriction). The simulator therefore sends API calls and live streams through a small relay in
+`dev/server.js`. It runs on your computer, listens only on `127.0.0.1`, and its log shows only the
+server name and status, never your login. Movies and episodes play directly.
+
+Some streams play on the TV but not in Chrome. 4K channels are usually HEVC (H.265); Chrome on a
+Mac can often play these, but not always. A failure in the simulator doesn't always mean the TV will fail.
+If a stream fails, the reason is printed in Chrome's console (View → Developer → JavaScript Console),
+starting with `[simulator]`.
 - Keys: arrows, **Enter** = OK, **Backspace/Esc** = Back, **R** = red, **PageUp/PageDown** = CH +/−,
   **Space** = play/pause, digits.
 
@@ -118,6 +129,7 @@ by the simulator and is never packaged.
 
 Automated test (drives the whole app with remote keys and saves screenshots to `screenshots/`):
 ```bash
+npx playwright install chromium   # once, downloads the test browser
 npm test
 ```
 
