@@ -1,6 +1,7 @@
 // Simulator server (Node, no dependencies):
 //   :8080  serves the TV app with simulated Samsung APIs injected (AVPlay → <video>)
 //          + /proxy?url=…  relay so the app can use a REAL provider from Chrome (see below)
+//          + /transcode?url=…  converts live streams Chrome can't decode (needs ffmpeg)
 //   :8081  a fake Xtream Codes provider with generated channels, movies, series, EPG and test streams
 // Login for the fake provider: server http://localhost:8081, username demo, password demo
 //
@@ -45,6 +46,17 @@ function sendFile(req, res, file, extraHeaders) {
 
 // ------------------------------------------------------------------ relay for real providers
 const CORS_ALL = { 'Access-Control-Allow-Origin': '*' };
+
+// The relay talks to providers as the TV this app is built for (Samsung Q70A, Tizen 6.0), so a
+// provider treats the simulator the way it treats the app on the TV. Samsung's video player on the
+// TV may send a slightly different string. RELAY_UA="…" npm run dev sends another one;
+// RELAY_UA=browser sends Chrome's own.
+const TV_UA = 'Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) 76.0.3809.146/6.0 TV Safari/537.36';
+function userAgent(req) {
+  const ua = process.env.RELAY_UA;
+  if (ua === 'browser') return req.headers['user-agent'] || 'Mozilla/5.0';
+  return ua || TV_UA;
+}
 const PLAYLIST_MAX = 5 * 1024 * 1024;
 
 function proxyUrl(target) {
@@ -66,8 +78,7 @@ function relay(target, req, res, hops) {
   let u;
   try { u = new URL(target); } catch (e) { res.writeHead(400, CORS_ALL); res.end('Bad URL'); return; }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') { res.writeHead(400, CORS_ALL); res.end('Only http(s)'); return; }
-  // Some providers only accept certain players; try e.g. RELAY_UA="VLC/3.0.20 LibVLC/3.0.20" npm run dev
-  const headers = { 'User-Agent': process.env.RELAY_UA || req.headers['user-agent'] || 'Mozilla/5.0', Accept: '*/*' };
+  const headers = { 'User-Agent': userAgent(req), Accept: '*/*' };
   if (req.headers.range) headers.Range = req.headers.range;
   const up = (u.protocol === 'https:' ? https : http).request(u, { method: 'GET', headers }, (ur) => {
     // Providers commonly redirect live streams to another server; follow here so Chrome never sees it.
@@ -122,10 +133,95 @@ function relay(target, req, res, hops) {
   up.end();
 }
 
+// ------------------------------------------------------------------ format conversion for real providers
+// The relay gets a stream's bytes to Chrome, but Chrome can't decode several formats IPTV channels
+// commonly use (AC-3/E-AC-3/MP2 audio, HEVC/MPEG-2 video). The TV decodes all of these itself. When the
+// simulator reports that Chrome couldn't decode a channel, it asks for it again here: ffprobe finds
+// the codecs, then ffmpeg copies what Chrome can already play and converts only the rest to H.264/AAC.
+// This uses one more connection to the provider (the probe) and some CPU when video has to be converted.
+const { spawn, execFile } = require('child_process');
+const converters = new Set(); // running ffmpeg processes, stopped when the simulator stops
+
+// ffmpeg error lines can include the input URL, which contains the login: show the host instead.
+function redact(text, u) {
+  return String(text).split(u.href).join(u.host).split(u.pathname).join('/…');
+}
+
+function transcode(target, req, res) {
+  let u;
+  try { u = new URL(target); } catch (e) { res.writeHead(400, CORS_ALL); res.end('Bad URL'); return; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') { res.writeHead(400, CORS_ALL); res.end('Only http(s)'); return; }
+  const ua = userAgent(req);
+  let closed = false;
+  res.on('close', () => { closed = true; });
+  const probeArgs = ['-v', 'error', '-user_agent', ua, '-rw_timeout', '15000000', '-analyzeduration', '3000000', '-probesize', '3000000',
+    '-show_entries', 'stream=codec_type,codec_name', '-of', 'json', u.href];
+  execFile('ffprobe', probeArgs, { timeout: 20000 }, (err, stdout, stderr) => {
+    if (closed) return;
+    if (err && err.code === 'ENOENT') {
+      console.log('convert  ERROR  ffprobe/ffmpeg not found. Install ffmpeg (Mac: brew install ffmpeg) to play these channels.');
+      res.writeHead(501, CORS_ALL); res.end(); return;
+    }
+    let streams = [];
+    try { streams = JSON.parse(stdout).streams || []; } catch (e) { /* handled below */ }
+    const v = streams.find((s) => s.codec_type === 'video');
+    const a = streams.find((s) => s.codec_type === 'audio');
+    if (!v && !a) {
+      console.log(`convert  ERROR  ${u.host}  couldn't read the stream: ${redact((stderr || (err && err.message) || 'no audio or video found').trim().split('\n').pop(), u)}`);
+      res.writeHead(502, CORS_ALL); res.end(); return;
+    }
+    const args = ['-hide_banner', '-loglevel', 'error', '-user_agent', ua, '-rw_timeout', '15000000', '-fflags', '+genpts', '-i', u.href];
+    const plan = [];
+    if (v) {
+      args.push('-map', '0:v:0');
+      if (v.codec_name === 'h264') { args.push('-c:v', 'copy'); plan.push('video h264 kept'); }
+      else {
+        // Capped at 1080p so a 4K HEVC channel still converts in real time on a laptop.
+        args.push('-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-pix_fmt', 'yuv420p',
+          '-vf', "scale='min(1920,iw)':-2", '-g', '50');
+        plan.push(`video ${v.codec_name} → h264`);
+      }
+    }
+    if (a) {
+      args.push('-map', '0:a:0');
+      if (a.codec_name === 'aac') { args.push('-c:a', 'copy'); plan.push('audio aac kept'); }
+      else { args.push('-c:a', 'aac', '-b:a', '160k', '-ac', '2'); plan.push(`audio ${a.codec_name} → aac`); }
+    }
+    args.push('-f', 'mpegts', 'pipe:1');
+    console.log(`convert  ${u.host}  ${plan.join(', ')}`);
+    const ff = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    converters.add(ff);
+    let lastErr = '';
+    ff.stderr.on('data', (d) => { lastErr = d.toString().trim().split('\n').pop(); });
+    ff.on('error', (e) => { console.log(`convert  ERROR  ${e.message}`); if (!res.headersSent) res.writeHead(502, CORS_ALL); res.end(); });
+    ff.on('exit', (code, signal) => {
+      converters.delete(ff);
+      if (code && !closed) console.log(`convert  ERROR  ${u.host}  ffmpeg exited (${code}): ${redact(lastErr, u)}`);
+      res.end();
+    });
+    res.writeHead(200, Object.assign({ 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-cache' }, CORS_ALL));
+    ff.stdout.pipe(res);
+    // Channel changed or player closed: stop ffmpeg so it drops its connection to the provider.
+    res.on('close', () => ff.kill('SIGKILL'));
+  });
+}
+
 // ------------------------------------------------------------------ app server
 const appServer = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/proxy') return relay(url.searchParams.get('url') || '', req, res, 0);
+  if (url.pathname === '/transcode') return transcode(url.searchParams.get('url') || '', req, res);
+  // One-line notes from the simulator page (e.g. each channel's format), printed here in the terminal.
+  if (url.pathname === '/sim-log' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (c) => { if (body.length < 500) body += c; });
+    req.on('end', () => {
+      console.log(body.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 300));
+      res.writeHead(204);
+      res.end();
+    });
+    return;
+  }
   let p = decodeURIComponent(url.pathname);
   if (p === '/') p = '/index.html';
   if (p === '/index.html') {
@@ -255,6 +351,7 @@ function stop(signal) {
     s.close();
     if (s.closeAllConnections) s.closeAllConnections(); // also ends open live-stream relays
   });
+  converters.forEach((ff) => ff.kill('SIGKILL')); // ends their connections to the provider
   process.exit(0);
 }
 ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGTSTP'].forEach((sig) => {

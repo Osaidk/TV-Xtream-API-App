@@ -115,12 +115,19 @@ npm run dev          # builds and starts the simulator
 data or streams unless that server allows it, and IPTV servers usually don't (the TV has no such
 restriction). The simulator therefore sends API calls and live streams through a small relay in
 `dev/server.js`. It runs on your computer, listens only on `127.0.0.1`, and its log shows only the
-server name and status, never your login. Movies and episodes play directly.
+server name and status, never your login. Movies and episodes go through it too (seeking works).
+The relay identifies itself to the provider as the Samsung TV (Tizen 6.0), as the app does on the TV,
+so the provider treats the simulator like the TV. `RELAY_UA="…" npm run dev` sends a different
+User-Agent, and `RELAY_UA=browser` sends Chrome's own.
 
-Some streams play on the TV but not in Chrome. 4K channels are usually HEVC (H.265); Chrome on a
-Mac can often play these, but not always. A failure in the simulator doesn't always mean the TV will fail.
-If a stream fails, the reason is printed in Chrome's console (View → Developer → JavaScript Console),
-starting with `[simulator]`.
+Many IPTV channels use formats the TV plays but Chrome can't: AC-3/E-AC-3 (Dolby) or MP2 audio,
+HEVC (H.265) or MPEG-2 video. When Chrome can't decode a live channel, the simulator plays it again
+through **ffmpeg** on your computer, converting only what Chrome can't play to H.264/AAC (the terminal
+shows e.g. `convert  host  video h264 kept, audio ac3 → aac`). This needs ffmpeg installed, uses one
+extra connection to the provider to check the formats, and takes a few seconds longer to start. Converting
+video (HEVC, MPEG-2) uses noticeable CPU. The TV itself never needs any of this.
+If a stream still fails, the reason is printed in Chrome's console (View → Developer → JavaScript Console),
+starting with `[simulator]`, and in the terminal running the simulator.
 - Keys: arrows, **Enter** = OK, **Backspace/Esc** = Back, **R** = red, **PageUp/PageDown** = CH +/−,
   **Space** = play/pause, digits.
 - Stop it with **Ctrl+C** (Ctrl+Z also stops it fully, so it doesn't keep running in the background).
