@@ -1,4 +1,4 @@
-// Small helpers shared across the app. Target runtime: Samsung TVs 2018+ (Chromium 56+).
+// Small helpers shared across the app. Runs on Samsung TVs 2015+ (see scripts/build.js).
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export function esc(s) {

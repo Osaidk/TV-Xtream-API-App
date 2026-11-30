@@ -3,8 +3,18 @@
 An IPTV player for Samsung Smart TVs that works with any provider using the **Xtream Codes API**.
 You sign in with your provider's server URL, username and password.
 
-**Tuned for the Samsung Q70A (2021, Tizen 6.0, Chromium 76 web engine).** It should also run on other
-Samsung TVs from 2021 on. Older TVs need `target` in `scripts/build.js` lowered (2018 = `chrome56`).
+**Works on every Samsung Smart TV with Tizen: 2015 models and newer.** Performance was tuned on a Q70A (2021).
+
+| TV year | Tizen | Web engine | Build used |
+|---|---|---|---|
+| 2018 – today | 4.0+ | Chromium 56+ | **modern**: 58 KB, fastest |
+| 2015 – 2017 | 2.3 – 3.0 | WebKit / Chromium 47 | **legacy**: same app converted to older JavaScript and CSS |
+
+The app picks the right build itself when it starts; there's one package to install for all TVs.
+Samsung TVs from 2011–2014 don't run Tizen (they use the older "Orsay" platform) and can't run this app.
+
+Tested in the simulator in both builds. Only the 2021 Q70A has been tried as a real-TV target so far, so
+reports from other models are welcome (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 **Features**
 - Live TV: categories, channel list with logos, now/next guide, favorites, remembers your last channel
@@ -138,7 +148,8 @@ by the simulator and is never packaged.
 Automated test (drives the whole app with remote keys and saves screenshots to `screenshots/`):
 ```bash
 npx playwright install chromium   # once, downloads the test browser
-npm test
+npm test                          # modern build (2018+ TVs)
+npm run test:legacy               # legacy build (2015–2017 TVs)
 ```
 
 `npm run build` makes the minified bundle that goes on the TV. `npm run build:debug` makes a readable one
@@ -184,7 +195,7 @@ How:
   recently used lists are kept.
 - **Instant start**: Home opens with your saved account info while the login is re-checked in the background.
 - **Cheap visuals**: no blurred shadows or filters on anything that moves; animations use only transform/opacity.
-- **Playback**: AVPlay 4K mode is switched on for channels named 4K/UHD (the Q70A is a 4K TV), and
+- **Playback**: AVPlay 4K mode is switched on for channels named 4K/UHD (on 4K TVs), and
   channel changes start 0.35 s after you stop pressing.
 
 ## Not built yet

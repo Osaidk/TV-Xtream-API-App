@@ -64,7 +64,7 @@ export class Player {
         if (this.isLive) {
           try { av.setTimeoutForBuffering(15); } catch (e) { /* not supported on all models */ }
         }
-        // The Q70A is a 4K TV: AVPlay needs 4K mode switched on before prepare for UHD streams.
+        // On 4K TVs AVPlay needs 4K mode switched on before prepare for UHD streams (ignored elsewhere).
         if (opts.uhd) {
           try { av.setStreamingProperty('SET_MODE_4K', 'TRUE'); } catch (e) { /* not supported */ }
         }

@@ -2,18 +2,26 @@
   "name": "xtream-tizen",
   "version": "1.0.0",
   "private": true,
-  "description": "Xtream Codes IPTV player for Samsung Tizen TVs",
+  "description": "Xtream Codes IPTV player for Samsung Tizen TVs (2015 and newer)",
   "scripts": {
     "build": "node scripts/build.js",
     "build:debug": "node scripts/build.js --debug",
     "media": "bash dev/make-media.sh",
     "dev": "node scripts/build.js && node dev/server.js",
-    "test": "node scripts/build.js && node tests/e2e.js"
+    "test": "node scripts/build.js && node tests/e2e.js",
+    "test:legacy": "node scripts/build.js && node tests/e2e.js --legacy"
   },
   "devDependencies": {
+    "@babel/core": "^7.26.0",
+    "@babel/preset-env": "^7.26.0",
+    "acorn": "^8.14.0",
+    "core-js": "^3.39.0",
     "esbuild": "^0.24.2",
     "hls.js": "^1.5.20",
+    "lightningcss": "^1.28.2",
     "mpegts.js": "^1.8.0",
-    "playwright": "1.63.0"
+    "playwright": "1.63.0",
+    "regenerator-runtime": "^0.14.1",
+    "whatwg-fetch": "^3.6.20"
   }
 }

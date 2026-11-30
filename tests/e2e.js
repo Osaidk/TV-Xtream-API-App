@@ -7,7 +7,8 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 
-const APP = 'http://localhost:8080';
+// LEGACY=1 or --legacy runs the 2015–2017 build (ES5 + polyfills) instead of the modern one.
+const APP = 'http://localhost:8080' + (process.env.LEGACY || process.argv.includes('--legacy') ? '/?legacy=1' : '');
 const SHOTS = path.join(__dirname, '..', 'screenshots');
 const SCALE = Number(process.env.SHOT_SCALE || 1);
 const failures = [];

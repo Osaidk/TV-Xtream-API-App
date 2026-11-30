@@ -1,5 +1,6 @@
 /* Xtream Player — 10-foot UI for 1920x1080 Samsung TVs.
-   Target: Samsung Q70A (2021, Tizen 6.0, Chromium 76) → no flex `gap`, `inset` or aspect-ratio.
+   Modern TVs (2018+, Chromium 56+) use this file → no grid, flex `gap`, `inset` or aspect-ratio.
+   2015–2017 TVs get css/app.legacy.css, generated from this file by scripts/build.js.
    Performance: no blurred shadows or filters on things that move; animate only transform/opacity. */
 :root {
   --bg: #0b0f17;

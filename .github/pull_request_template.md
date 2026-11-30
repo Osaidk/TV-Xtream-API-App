@@ -4,12 +4,12 @@
 
 ## How it was tested
 
-- [ ] `npm test` passes
+- [ ] `npm test` and `npm run test:legacy` pass
 - [ ] Tried on a real Samsung TV (model: ______ )
 - [ ] Benchmark compared with `main` (for changes to scrolling, memory or start-up)
 
 ## Checklist
 
-- [ ] `npm run build` was run and `app/js/app.js` is included
-- [ ] Works within Chromium 76 limits (see CONTRIBUTING.md)
+- [ ] `npm run build` was run and the built files in `app/` are included
+- [ ] Uses only features available in Chromium 56 (see CONTRIBUTING.md)
 - [ ] No IPTV logins, server addresses or M3U links anywhere in the change, screenshots or logs

@@ -28,8 +28,13 @@ See the README for remote-control keys, using a real provider in the simulator, 
 
 - App code lives in `src/` (ES modules). `app/` is what gets installed on the TV; `app/js/app.js` is
   built from `src/`. Run `npm run build` and commit the rebuilt `app/js/app.js` with your change.
-- The target is the **Samsung Q70A (2021, Tizen 6.0, Chromium 76)**. Don't use web features newer
-  than Chromium 76: in CSS that means no flex `gap`, `inset` or `aspect-ratio`. The build lowers
+- The app runs on Samsung TVs from 2015 on. `npm run build` makes two builds and `app/index.html`
+  picks one at start-up: **modern** (2018+, Chromium 56+) and **legacy** (2015–2017, old WebKit and
+  Chromium 47: ES5 plus polyfills, CSS without variables, with `-webkit-` prefixes). Commit all four
+  built files: `app/js/app.js`, `app/js/app.legacy.js`, `app/css/app.legacy.css` and your `app/css/app.css`.
+- Don't use web features newer than Chromium 56 in `src/` or `app/css/app.css`: in CSS that means no
+  grid, flex `gap`, `inset` or `aspect-ratio`. The legacy build fails if ES5 conversion is incomplete,
+  but it can't add browser APIs it doesn't know about (e.g. `IntersectionObserver`). The build lowers
   newer JavaScript syntax but not newer browser APIs.
 - Keep it fast on TV hardware: only render what's on screen, animate only `transform`/`opacity`,
   avoid blurred shadows and filters on moving elements.
@@ -39,6 +44,7 @@ See the README for remote-control keys, using a real provider in the simulator, 
 
 ```bash
 npm test                          # drives the whole app with remote keys
+npm run test:legacy               # the same, with the 2015–2017 build
 ```
 
 For anything that affects scrolling, memory or start-up, also run the benchmark and compare with
@@ -49,7 +55,7 @@ MOCK_SCALE=8 node dev/server.js   # in one terminal
 node tests/bench.js               # in another
 ```
 
-If you can, try the change on a real Samsung TV too, and say in the pull request whether you did.
+If you can, try the change on a real Samsung TV too, and say in the pull request which model and year.
 
 ## Pull requests
 

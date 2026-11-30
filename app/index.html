@@ -4,7 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=1920, user-scalable=no">
   <title>Xtream Player</title>
-  <link rel="stylesheet" href="css/app.css">
+  <script>
+    // Pick the build for this TV: modern for 2018+ (Chromium 56+: async functions, Object.entries),
+    // legacy (ES5 + polyfills, prefixed CSS) for 2015–2017. "?legacy=1" forces legacy for testing.
+    (function () {
+      var modern = false;
+      try { modern = typeof Object.entries === 'function' && typeof fetch === 'function' && !!new Function('return async function () {}'); } catch (e) {}
+      if (/[?&]legacy=1/.test(location.search)) modern = false;
+      window.__xtpBuild = modern ? '' : '.legacy';
+      document.write('<link rel="stylesheet" href="css/app' + window.__xtpBuild + '.css">');
+    })();
+  </script>
   <!-- Samsung Product API (AVPlay). Provided by the TV; absent in a normal browser. -->
   <script src="$WEBAPIS/webapis/webapis.js"></script>
 </head>
@@ -15,6 +25,6 @@
   <div id="overlay"></div>
   <div id="toast"></div>
   <div id="splash"><div class="logo-mark">▶</div><div class="spinner"></div></div>
-  <script src="js/app.js"></script>
+  <script>document.write('<script src="js/app' + window.__xtpBuild + '.js"><\/script>');</script>
 </body>
 </html>
