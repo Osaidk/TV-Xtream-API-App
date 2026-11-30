@@ -107,7 +107,7 @@ function relay(target, req, res, hops) {
 }
 
 // ------------------------------------------------------------------ app server
-http.createServer((req, res) => {
+const appServer = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/proxy') return relay(url.searchParams.get('url') || '', req, res, 0);
   let p = decodeURIComponent(url.pathname);
@@ -129,7 +129,8 @@ http.createServer((req, res) => {
   const file = path.normalize(path.join(ROOT, 'app', p));
   if (!file.startsWith(path.join(ROOT, 'app'))) { res.writeHead(403); res.end(); return; }
   sendFile(req, res, file);
-}).listen(APP_PORT, '127.0.0.1', () => console.log(`TV app simulator:  http://localhost:${APP_PORT}`));
+});
+listen(appServer, APP_PORT, () => console.log(`TV app simulator:  http://localhost:${APP_PORT}`));
 
 // ------------------------------------------------------------------ fake Xtream provider
 const CORS = { 'Access-Control-Allow-Origin': '*' };
@@ -141,7 +142,7 @@ function json(res, obj) {
 }
 const byCat = (list, cat) => (cat ? list.filter((x) => x.category_id === cat) : list);
 
-http.createServer((req, res) => {
+const apiServer = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   const q = url.searchParams;
@@ -208,4 +209,37 @@ http.createServer((req, res) => {
   }
   res.writeHead(404, CORS);
   res.end('Not found');
-}).listen(API_PORT, '127.0.0.1', () => console.log(`Fake Xtream server: http://localhost:${API_PORT}  (user: ${USER} / pass: ${PASS})`));
+});
+listen(apiServer, API_PORT, () => console.log(`Fake Xtream server: http://localhost:${API_PORT}  (user: ${USER} / pass: ${PASS})`));
+console.log('Press Ctrl+C (or Ctrl+Z) to stop.');
+
+// ------------------------------------------------------------------ start / stop
+function listen(server, port, ready) {
+  server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') {
+      console.error(`\nPort ${port} is already in use, probably by a simulator that is still running`);
+      console.error('(for example one paused with Ctrl+Z). Stop it, then run this again:');
+      console.error(`  macOS/Linux:  kill $(lsof -ti tcp:${port})`);
+      console.error(`  Windows:      netstat -ano | findstr :${port}   then   taskkill /PID <pid> /F\n`);
+    } else console.error(e);
+    process.exit(1);
+  });
+  server.listen(port, '127.0.0.1', ready);
+}
+
+// Stop for real on Ctrl+C, and also on Ctrl+Z: in a terminal Ctrl+Z only pauses a program,
+// which would keep ports 8080/8081 and any relayed provider streams open in the background.
+let stopping = false;
+function stop(signal) {
+  if (stopping) return;
+  stopping = true;
+  console.log(`\nStopping simulator (${signal})…`);
+  [appServer, apiServer].forEach((s) => {
+    s.close();
+    if (s.closeAllConnections) s.closeAllConnections(); // also ends open live-stream relays
+  });
+  process.exit(0);
+}
+['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGTSTP'].forEach((sig) => {
+  try { process.on(sig, () => stop(sig)); } catch (e) { /* signal not available on this OS */ }
+});

@@ -123,6 +123,7 @@ If a stream fails, the reason is printed in Chrome's console (View → Developer
 starting with `[simulator]`.
 - Keys: arrows, **Enter** = OK, **Backspace/Esc** = Back, **R** = red, **PageUp/PageDown** = CH +/−,
   **Space** = play/pause, digits.
+- Stop it with **Ctrl+C** (Ctrl+Z also stops it fully, so it doesn't keep running in the background).
 
 `dev/tizen-sim.js` stands in for Samsung's AVPlay using a browser `<video>` element. It is only used
 by the simulator and is never packaged.
