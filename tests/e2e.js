@@ -68,7 +68,7 @@ function up() {
     check((await text('.error-msg')).includes('Wrong username or password'), 'wrong password shows a clear error');
     await shot('01-login-error');
     await press('ArrowUp'); await press('Enter');
-    await page.keyboard.press('Control+A'); await page.keyboard.type('demo'); await press('Enter');
+    await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.type('demo'); await press('Enter');
     await press('Enter');
     await page.waitForSelector('.home .tile', { timeout: 5000 });
     check((await page.$$('.home .tile')).length === 6, 'signed in, home shows 6 tiles');
