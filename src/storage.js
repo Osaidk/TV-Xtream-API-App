@@ -1,20 +1,31 @@
 // Persistent state in localStorage (survives app restarts on the TV).
+// Values are read from localStorage once and then kept in memory: localStorage is slow on TVs,
+// and lists ask "is this a favorite?" for every row they draw.
 const P = 'xtp.';
+const mem = {};
+const favIds = {}; // kind -> { id: true }, rebuilt when that favorites list changes
 
 function get(key, def) {
+  if (key in mem) return mem[key] === undefined ? def : mem[key];
+  let v;
   try {
-    const v = localStorage.getItem(P + key);
-    return v == null ? def : JSON.parse(v);
+    const raw = localStorage.getItem(P + key);
+    v = raw == null ? undefined : JSON.parse(raw);
   } catch (e) {
-    return def;
+    v = undefined;
   }
+  mem[key] = v;
+  return v === undefined ? def : v;
 }
 function set(key, val) {
+  mem[key] = val;
+  if (key.indexOf('fav.') === 0) delete favIds[key.slice(4)];
   try {
     localStorage.setItem(P + key, JSON.stringify(val));
   } catch (e) { /* storage full or unavailable */ }
 }
 function remove(key) {
+  delete mem[key];
   try { localStorage.removeItem(P + key); } catch (e) { /* ignore */ }
 }
 
@@ -40,9 +51,17 @@ export const store = {
 
   // ---- favourites: { live: [item], movie: [item], series: [item] }
   favorites(kind) { return get('fav.' + kind, []); },
-  isFavorite(kind, id) { return this.favorites(kind).some((f) => String(f.id) === String(id)); },
+  isFavorite(kind, id) {
+    let ids = favIds[kind];
+    if (!ids) {
+      ids = favIds[kind] = {};
+      this.favorites(kind).forEach((f) => { ids[f.id] = true; });
+    }
+    return ids[id] === true;
+  },
   toggleFavorite(kind, item) {
-    let list = this.favorites(kind);
+    // Copy: the cached list may be the one a screen is showing.
+    let list = this.favorites(kind).slice();
     const on = !list.some((f) => String(f.id) === String(item.id));
     if (on) list.unshift(slim(item));
     else list = list.filter((f) => String(f.id) !== String(item.id));
@@ -82,6 +101,8 @@ export const store = {
   setLastLive(v) { set('lastLive', v); },
 
   clearAll() {
+    Object.keys(mem).forEach((k) => { delete mem[k]; });
+    Object.keys(favIds).forEach((k) => { delete favIds[k]; });
     Object.keys(localStorage).filter((k) => k.indexOf(P) === 0).forEach((k) => localStorage.removeItem(k));
   },
 };

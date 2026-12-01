@@ -44,6 +44,8 @@ async function legacy() {
         /^es\.typed-array\./, /^es\.array-buffer\./, 'es.data-view', /^esnext\./, /^web\.dom-exception\./,
         'es.error.cause', 'es.error.to-string', /^es\.regexp\./, /^es\.string\.(replace|replace-all|search|split|trim)$/,
         'es.number.constructor', 'es.number.to-fixed', 'es.json.stringify', 'web.atob', 'web.self',
+        // URL itself is only used by thumbs.js, which old TVs skip (no createImageBitmap); URLSearchParams stays.
+        /^web\.url(\.|$)/,
         'es.date.to-json', 'es.date.to-primitive', 'es.symbol.to-primitive', /^es\.array\.(concat|every|filter|for-each|index-of|join|map|push|slice|some|sort|unshift)$/,
       ],
     }]],

@@ -2,7 +2,7 @@
 import { ctx } from '../ctx.js';
 import { esc, art, fmtClock, fmtDuration, debounce } from '../util.js';
 import { store } from '../storage.js';
-import { toast } from '../ui.js';
+import { toast, loadImages } from '../ui.js';
 import { player } from '../player.js';
 import { toggleFav } from './nav.js';
 import { ChannelList } from './channel-list.js';
@@ -285,6 +285,7 @@ export class PlayerScreen {
         '<div class="bar"><div style="width:' + pct + '%"></div></div>' : '<div class="now muted">No guide information</div>') +
       (next ? '<div class="next"><span class="muted">Next ' + fmtClock(new Date(next.start * 1000)) + '</span> ' + esc(next.title) + '</div>' : '') +
       '</div><div class="osd-keys muted">OK Channel list · ▲▼ Channel · 0-9 Number · <span class="k-red-dot"></span> Favorite</div></div>';
+    loadImages(this.bottom);
   }
 
   renderVodBar() {

@@ -1,4 +1,5 @@
 // Small helpers shared across the app. Runs on Samsung TVs 2015+ (see scripts/build.js).
+import { ready } from './thumbs.js';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export function esc(s) {
@@ -93,26 +94,23 @@ export function placeholder(name, cls) {
   return '<div class="ph ' + (cls || '') + '" style="background:hsl(' + hue(name) + ',35%,26%)">' + esc(initials(name)) + '</div>';
 }
 
-// Images already requested this session: these show immediately (browser cache), others
-// are deferred until a list stops scrolling so key-repeat isn't slowed by downloads/decodes.
-const seen = {};
-let seenCount = 0;
-export function markSeen(u) {
-  if (!seen[u]) {
-    if (++seenCount > 3000) { for (const k in seen) delete seen[k]; seenCount = 1; }
-    seen[u] = 1;
-  }
-}
-
 // <img> with an initials tile underneath (covers missing/broken/slow provider images).
-// defer=true -> src is set later by loadImages() unless the image was already seen.
-export function art(url, name, cls, defer) {
+// The picture is shown at once if a shrunk copy is ready (see thumbs.js); otherwise it's left in
+// data-src for loadImages() in ui.js, which lists call when scrolling stops and other screens call
+// right after drawing, so key presses are never slowed by downloads or decodes.
+export function art(url, name, cls) {
   const u = imgUrl(url);
   if (!u) return placeholder(name, cls);
-  const later = defer && !seen[u];
-  if (!later) markSeen(u);
+  const now = ready(u, cls || '');
   return '<div class="art ' + (cls || '') + '">' + placeholder(name, cls) +
-    '<img ' + (later ? 'data-src' : 'src') + '="' + esc(u) + '" alt="" decoding="async" onload="this.parentNode.className+=\' ok\'" onerror="this.remove()"></div>';
+    '<img ' + (now ? 'src="' + esc(now) + '"' : 'data-src="' + esc(u) + '" data-fit="' + esc(cls || '') + '"') +
+    ' alt="" decoding="async" onload="this.parentNode.className+=\' ok\'" onerror="this.remove()"></div>';
+}
+
+// Full-screen backdrop behind movie/series details, shrunk like other pictures (thumbs.js):
+// part of it is redrawn on every button press, and providers send it at full HD or larger.
+export function backdrop(el, url) {
+  el.innerHTML = url ? '<img data-src="' + esc(url) + '" data-fit="backdrop" alt="" decoding="async" onerror="this.remove()">' : '';
 }
 
 export const icons = {

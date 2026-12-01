@@ -31,7 +31,7 @@ export class CatalogScreen {
     });
     this.grid = new Grid(el.querySelector('.col-grid'), {
       cols: 6, cellW: 225, cellH: 410,
-      render: (it) => '<div class="poster-card">' + art(it.poster, it.name, 'poster', true) +
+      render: (it) => '<div class="poster-card">' + art(it.poster, it.name, 'poster') +
         (store.isFavorite(this.kind, it.id) ? '<span class="fav">★</span>' : '') +
         (it.rating ? '<span class="rating">★ ' + esc(it.rating) + '</span>' : '') +
         '<div class="card-title">' + esc(it.name.replace(/\s*[([]((19|20)\d\d)[)\]]\s*$/, '')) + '</div><div class="card-sub">' + esc(it.year || '') + '</div></div>',

@@ -22,7 +22,7 @@ export class SearchScreen {
     this.status = el.querySelector('.status');
     this.list = new VList(el.querySelector('.results'), {
       rowHeight: 96,
-      render: (it) => art(it.logo || it.poster, it.name, it.kind === 'live' ? 'logo sm' : 'thumb', true) + '<span class="name">' + esc(it.name) + '</span>' +
+      render: (it) => art(it.logo || it.poster, it.name, it.kind === 'live' ? 'logo sm' : 'thumb') + '<span class="name">' + esc(it.name) + '</span>' +
         '<span class="badge b-' + it.kind + '">' + LABEL[it.kind] + '</span>',
       empty: 'Type to search across all channels, movies and series.',
     });

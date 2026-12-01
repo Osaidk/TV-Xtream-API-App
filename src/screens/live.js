@@ -1,11 +1,23 @@
 import { ctx } from '../ctx.js';
 import { esc, art, fmtClock, debounce } from '../util.js';
 import { store } from '../storage.js';
-import { VList, hints } from '../ui.js';
+import { VList, hints, loadImages } from '../ui.js';
 import { playLive, toggleFav } from './nav.js';
 
 const FAV = '__fav';
 const ALL = '__all';
+
+// Channel count for every category, from the full channel list (see Xtream.liveIndex).
+export function setCounts(cats, ix) {
+  cats.forEach((c) => {
+    c.count = c.id === ALL ? ix.all.length : c.id === FAV ? store.favorites('live').length : (ix.by[c.id] || []).length;
+  });
+}
+
+export function favCount(cats) {
+  const f = cats && cats.find((c) => c.id === FAV);
+  if (f && f.count != null) f.count = store.favorites('live').length;
+}
 
 export class LiveScreen {
   constructor() {
@@ -30,7 +42,7 @@ export class LiveScreen {
     });
     this.chans = new VList(el.querySelector('.col-chans'), {
       rowHeight: 92,
-      render: (c) => '<span class="num">' + (c.num || '') + '</span>' + art(c.logo, c.name, 'logo sm', true) +
+      render: (c) => '<span class="num">' + (c.num || '') + '</span>' + art(c.logo, c.name, 'logo sm') +
         '<span class="name">' + esc(c.name) + '</span>' + (store.isFavorite('live', c.id) ? '<span class="fav">★</span>' : ''),
       onFocus: (c) => this.infoSoon(c),
       empty: 'Loading…',
@@ -68,6 +80,12 @@ export class LiveScreen {
     this.loadSoon.cancel();
     this.loadCategory();
     this.setFocus('chans');
+    const cats0 = this.categories;
+    ctx.api.liveIndex().then((ix) => {
+      if (this.categories !== cats0) return;
+      setCounts(cats0, ix);
+      this.cats.render();
+    }, () => { /* counts are optional */ });
   }
 
   show(first) {
@@ -86,6 +104,8 @@ export class LiveScreen {
           return;
         }
       }
+      favCount(this.categories); // favorites may have changed in the player
+      this.cats.render();
       if (this.cats.item && this.cats.item.id === FAV) this.loadCategory(true);
       if (last) {
         const i = this.channels.findIndex((c) => c.id === last.channelId);
@@ -136,6 +156,7 @@ export class LiveScreen {
     this.info.innerHTML =
       '<div class="info-head">' + art(c.logo, c.name, 'logo lg') + '<div><div class="info-num">' + (c.num ? 'CH ' + c.num : '') + '</div>' +
       '<h2>' + esc(c.name) + '</h2></div></div><div class="epg"><div class="muted">Loading guide…</div></div>';
+    loadImages(this.info);
     this.epgSoon(c);
   }
 
@@ -181,6 +202,8 @@ export class LiveScreen {
     }
     if (k === 'red' && this.chans.item) {
       toggleFav('live', this.chans.item);
+      favCount(this.categories);
+      this.cats.render();
       if (this.loadedCat === FAV) this.loadCategory(true);
       else this.chans.render();
       return true;

@@ -6,6 +6,7 @@ import { esc, art, fmtClock, debounce } from '../util.js';
 import { store } from '../storage.js';
 import { VList } from '../ui.js';
 import { toggleFav } from './nav.js';
+import { setCounts, favCount } from './live.js';
 
 const FAV = '__fav';
 const ALL = '__all';
@@ -35,7 +36,7 @@ export class ChannelList {
       rowHeight: 84,
       render: (c) => {
         const on = this.opts.playing() && c.id === this.opts.playing().id;
-        return '<span class="num">' + (c.num || '') + '</span>' + art(c.logo, c.name, 'logo sm', true) +
+        return '<span class="num">' + (c.num || '') + '</span>' + art(c.logo, c.name, 'logo sm') +
           '<span class="name">' + esc(c.name) + '</span>' + (store.isFavorite('live', c.id) ? '<span class="fav">★</span>' : '') +
           (on ? '<span class="playing">● LIVE</span>' : '');
       },
@@ -44,7 +45,7 @@ export class ChannelList {
     });
     this.cats = new VList(el.querySelector('.chl-catlist'), {
       rowHeight: 72,
-      render: (c) => '<span class="name">' + esc(c.name) + '</span>',
+      render: (c) => '<span class="name">' + esc(c.name) + '</span>' + (c.count != null ? '<span class="count">' + c.count + '</span>' : ''),
       empty: 'Loading…',
     });
     this.nowSoon = debounce((c) => this.showNow(c), 300);
@@ -66,8 +67,10 @@ export class ChannelList {
   // Category names (cached by the API client), needed for the header and the category column.
   ensureCats() {
     if (this.categories) return Promise.resolve();
-    return ctx.api.liveCategories().then((cats) => {
-      this.categories = [{ id: FAV, name: '★ Favorites' }, { id: ALL, name: 'All channels' }].concat(cats);
+    return Promise.all([ctx.api.liveCategories(), ctx.api.liveIndex().catch(() => null)]).then(([cats, ix]) => {
+      // Copies, so counts set here don't leak into the Live TV screen's category objects.
+      this.categories = [{ id: FAV, name: '★ Favorites' }, { id: ALL, name: 'All channels' }].concat(cats.map((c) => Object.assign({}, c)));
+      if (ix) setCounts(this.categories, ix);
     }, (e) => { this.cats.setEmpty(e.message); });
   }
 
@@ -106,6 +109,7 @@ export class ChannelList {
     this.setFocus('cats');
     await this.ensureCats();
     if (!this.categories) return;
+    favCount(this.categories);
     this.header();
     const i = this.categories.findIndex((c) => c.id === this.catId);
     this.cats.selected = i;

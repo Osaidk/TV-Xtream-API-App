@@ -21,7 +21,7 @@ export class FavoritesScreen {
       hints([['ok', 'Open'], ['red', 'Remove'], ['arrows', 'Switch tab']]);
     this.list = new VList(el.querySelector('.fav-list'), {
       rowHeight: 100,
-      render: (it) => art(it.logo || it.poster, it.name, it.kind === 'live' ? 'logo sm' : 'thumb', true) +
+      render: (it) => art(it.logo || it.poster, it.name, it.kind === 'live' ? 'logo sm' : 'thumb') +
         '<span class="name">' + esc(it.name) + '</span><span class="count">' + esc(it.kind === 'live' ? (it.num ? 'CH ' + it.num : '') : it.year || '') + '</span>',
     });
     this.load();

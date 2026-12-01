@@ -148,6 +148,7 @@ export class Xtream {
 
   clearCache() {
     this.cache.clear();
+    this.liveIdx = null;
   }
 
   async login() {
@@ -183,7 +184,26 @@ export class Xtream {
   liveCategories() { return this.list('get_live_categories', {}, normCat); }
   vodCategories() { return this.list('get_vod_categories', {}, normCat); }
   seriesCategories() { return this.list('get_series_categories', {}, normCat); }
-  liveStreams(catId) { return this.list('get_live_streams', { category_id: catId }, normLive); }
+  // Every channel in one request, grouped by category. Fetched once in the background at start-up:
+  // it gives each category's channel count up front, and opening a category is then just a
+  // lookup (no request per category). Kept outside the LRU so browsing movies can't evict it.
+  liveIndex() {
+    if (!this.liveIdx) {
+      const p = this.liveIdx = this.request({ action: 'get_live_streams' }).then((l) => {
+        const all = arr(l).map(normLive);
+        const by = {};
+        for (let i = 0; i < all.length; i++) (by[all[i].catId] || (by[all[i].catId] = [])).push(all[i]);
+        return { all, by };
+      });
+      p.catch(() => { if (this.liveIdx === p) this.liveIdx = null; });
+    }
+    return this.liveIdx;
+  }
+  // Falls back to asking for the one category if the full list can't be loaded (e.g. it times out).
+  liveStreams(catId) {
+    return this.liveIndex().then((ix) => (catId ? ix.by[catId] || [] : ix.all),
+      () => this.list('get_live_streams', { category_id: catId }, normLive));
+  }
   vodStreams(catId) { return this.list('get_vod_streams', { category_id: catId }, normMovie); }
   seriesList(catId) { return this.list('get_series', { category_id: catId }, normSeries); }
 

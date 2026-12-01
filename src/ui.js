@@ -1,6 +1,7 @@
 // UI building blocks: virtualised list & grid (only visible rows are in the DOM, so
 // categories with thousands of channels stay fast on TV hardware), router, dialogs, toasts.
-import { esc, markSeen } from './util.js';
+import { esc } from './util.js';
+import { request } from './thumbs.js';
 
 // Shared engine for VList / Grid, tuned for TV CPUs:
 //  - only rows in view exist in the DOM, and they are reused while scrolling (no innerHTML rebuilds)
@@ -68,13 +69,20 @@ class Virtual {
   paint() {
     if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
     const n = this.items.length;
-    this.emptyEl.style.display = n ? 'none' : '';
-    // While loading, show static placeholder shapes (no shimmer animation: nothing to repaint).
-    const loading = this.emptyText === 'Loading…';
-    this.emptyEl.className = 'v-empty ' + (loading ? 'skel' : 'empty');
-    if (loading) this.emptyEl.innerHTML = this.skeleton();
-    else this.emptyEl.textContent = this.emptyText;
-    if (!n) { this.clear(); this.bar.parentNode.style.display = 'none'; return; }
+    // The empty/loading message only changes when the list empties or its text changes, so it's
+    // only rewritten then (writing it on every key press would cost a style and layout pass).
+    const emptyKey = n ? '' : this.emptyText;
+    if (emptyKey !== this.emptyKey) {
+      this.emptyKey = emptyKey;
+      this.emptyEl.style.display = n ? 'none' : '';
+      // While loading, show static placeholder shapes (no shimmer animation: nothing to repaint).
+      const loading = this.emptyText === 'Loading…';
+      this.emptyEl.className = 'v-empty ' + (loading ? 'skel' : 'empty');
+      if (n) this.emptyEl.textContent = '';
+      else if (loading) this.emptyEl.innerHTML = this.skeleton();
+      else this.emptyEl.textContent = this.emptyText;
+    }
+    if (!n) { this.clear(); this.showBar(false); return; }
     const L = this.layout();
     const start = L.first * L.per;
     const end = Math.min(n, (L.first + L.vis + 1) * L.per);
@@ -111,12 +119,17 @@ class Virtual {
   paintBar(L) {
     const lines = Math.ceil(this.items.length / L.per);
     const show = lines > L.vis;
-    this.bar.parentNode.style.display = show ? '' : 'none';
+    this.showBar(show);
     if (!show) return;
     const H = this.viewHeight();
-    const h = Math.max(40, (L.vis / lines) * H);
-    this.bar.style.height = h + 'px';
-    this.bar.style.transform = 'translate3d(0,' + (L.first / (lines - L.vis)) * (H - h) + 'px,0)';
+    const h = Math.round(Math.max(40, (L.vis / lines) * H));
+    if (h !== this.barH) { this.barH = h; this.bar.style.height = h + 'px'; }
+    const y = Math.round((L.first / (lines - L.vis)) * (H - h));
+    if (y !== this.barY) { this.barY = y; this.bar.style.transform = 'translate3d(0,' + y + 'px,0)'; }
+  }
+
+  showBar(show) {
+    if (show !== this.barShown) { this.barShown = show; this.bar.parentNode.style.display = show ? '' : 'none'; }
   }
 }
 
@@ -201,14 +214,13 @@ export class Grid extends Virtual {
   }
 }
 
-// Start loading deferred images (<img data-src>) inside a container.
+// Start loading the pictures waiting in a container (<img data-src>), shrunk to their display size.
 export function loadImages(root) {
   const imgs = root.querySelectorAll('img[data-src]');
   for (let i = 0; i < imgs.length; i++) {
     const src = imgs[i].getAttribute('data-src');
     imgs[i].removeAttribute('data-src');
-    imgs[i].src = src;
-    markSeen(src);
+    request(imgs[i], src, imgs[i].getAttribute('data-fit') || '');
   }
 }
 

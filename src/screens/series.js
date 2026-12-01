@@ -1,7 +1,7 @@
 import { ctx } from '../ctx.js';
-import { esc, art, imgUrl, fmtRuntime } from '../util.js';
+import { esc, art, imgUrl, backdrop, fmtRuntime } from '../util.js';
 import { store } from '../storage.js';
-import { VList, hints, spinner } from '../ui.js';
+import { VList, hints, spinner, loadImages } from '../ui.js';
 import { playVod, toggleFav, episodeMeta } from './nav.js';
 
 export class SeriesScreen {
@@ -48,8 +48,7 @@ export class SeriesScreen {
     const i = this.info;
     if (!i.name) i.name = this.item.name;
     if (!i.poster) i.poster = this.item.poster;
-    const bd = imgUrl(i.backdrop) || imgUrl(i.poster);
-    this.el.querySelector('.backdrop').style.backgroundImage = bd ? 'url("' + bd.replace(/"/g, '%22') + '")' : '';
+    backdrop(this.el.querySelector('.backdrop'), imgUrl(i.backdrop) || imgUrl(i.poster));
     this.renderHead();
     if (!i.seasons.length) {
       this.seasons.setEmpty('No episodes available.');
@@ -85,6 +84,7 @@ export class SeriesScreen {
     this.el.querySelector('.series-head').innerHTML = art(i.poster, i.name, 'poster md') +
       '<div class="details-text"><h1>' + esc(i.name) + (fav ? ' <span class="fav-inline">★</span>' : '') + '</h1><div class="meta">' + meta + '</div>' +
       (i.plot ? '<p class="plot clamp3">' + esc(i.plot) + '</p>' : '') + '</div>';
+    loadImages(this.el);
   }
 
   show(first) { if (!first && this.info) { this.eps.render(); } }

@@ -42,8 +42,13 @@ export class SettingsScreen {
   key(k) {
     const rows = this.rows();
     if (k === 'up' || k === 'down') {
-      this.idx = Math.max(0, Math.min(rows.length - 1, this.idx + (k === 'up' ? -1 : 1)));
-      this.render();
+      const n = Math.max(0, Math.min(rows.length - 1, this.idx + (k === 'up' ? -1 : 1)));
+      if (n !== this.idx) {
+        const els = this.el.querySelectorAll('.setting');
+        els[this.idx].classList.remove('focused');
+        els[n].classList.add('focused');
+        this.idx = n;
+      }
       return true;
     }
     const r = rows[this.idx];
