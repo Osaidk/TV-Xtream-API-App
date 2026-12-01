@@ -74,21 +74,25 @@ The app installs and opens on the TV. It stays in the TV's Apps list after that.
 To see the console and network requests while it runs on the TV, choose **Debug As → Tizen Web Application**.
 That opens Chrome DevTools connected to the TV.
 
-### Command-line alternative
-If you prefer the terminal (with Tizen Studio's `tools` and `tools/ide/bin` folders on your PATH):
+### One command: build, install and start (`npm run tv`)
+After steps 1–4, with Node.js 18+ installed and `npm install` run once:
 ```bash
-sdb connect <TV-IP>
-sdb devices                                    # note the device name
-tizen package -t wgt -s <your-cert-profile> -- ./app
-tizen install -n "Xtream Player.wgt" -t <device-name> -- ./app
-tizen run -p XtrmPlayr1.XtreamPlayer -t <device-name>
+npm run tv                      # uses the TV already connected in Device Manager
+TV_IP=192.168.0.20 npm run tv   # or connect to the TV at this address first
 ```
+It builds the app, signs a clean copy in `dist/tv/` with your active certificate profile, closes the
+app on the TV if it's open, installs the new version and starts it. Run it again after every change.
+It remembers the last TV it installed to and reconnects to it, so `TV_IP` is only needed the first
+time or when the TV's address changes. Tizen Studio doesn't need to be open.
+`TV_CERT=<profile>` picks another certificate profile, and `TIZEN_HOME=<folder>` is for Tizen Studio
+installed somewhere other than `~/tizen-studio`.
 
 ### Troubleshooting
 | Problem | Fix |
 |---|---|
 | TV doesn't show in Device Manager | Check developer mode has **your computer's** IP, the TV was fully restarted, and both are on the same network. |
 | "Install failed … certificate" | The certificate must be a **Samsung** (not Tizen) certificate that includes this TV's DUID. |
+| "currently in launch", or install fails with "An unsigned file was found" | Use `npm run tv`, which avoids this. In Tizen Studio: delete `app/.sign`, `app/author-signature.xml` and `app/signature1.xml` (old signature files), close the app on the TV, then Run As again. |
 | Live channels won't start | In the app's Settings, switch the live format to **HLS (.m3u8)**. |
 | App disappears after some days | Some models remove developer apps when developer mode is turned off. Turn it on again and reinstall. |
 

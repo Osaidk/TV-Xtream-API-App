@@ -5,3 +5,10 @@ dev/media/hls*/
 *.wgt
 .buildResult/
 dist/
+
+# Signing output from Tizen Studio / the tizen CLI (regenerated on every build).
+# `npm run tv` signs a copy in dist/tv/ instead, so none of these appear with it.
+app/.sign/
+app/.manifest.tmp
+app/author-signature.xml
+app/signature*.xml

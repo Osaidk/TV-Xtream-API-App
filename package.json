@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node scripts/build.js",
     "build:debug": "node scripts/build.js --debug",
+    "tv": "node scripts/tv.js",
     "media": "bash dev/make-media.sh",
     "dev": "node scripts/build.js && node dev/server.js",
     "test": "node scripts/build.js && node tests/e2e.js",
